@@ -45,8 +45,9 @@ it could not carry out.
 **R5. Extras stay outside.** *Judgement.* Files for one host, such as a plugin manifest or a shortcut, are kept apart
 from `SKILL.md` and do not repeat its content. The skill works without them.
 
-**R6. No fixed locations.** *Checked.* The files of a skill contain no absolute paths and no paths into a home folder.
-Its own files are given relative to the skill's folder, all others relative to the workspace.
+**R6. No fixed locations.** *Checked.* A skill does not depend on an absolute path, a home folder or a fixed temporary
+folder. Its own files are given relative to the skill's folder, all others relative to the workspace. Such a path may
+appear if the skill is about it, for example about a system file or a container.
 
 **R7. No fixed model.** *Judgement.* A skill does not require a certain model. If it needs an unusual ability, such as a
 very long input, it declares that ability under R2.
@@ -90,3 +91,7 @@ drift apart within a few releases.
   source for promptware that runs in several places
 - [APR-017](https://github.com/promptware-works/promptarch/blob/main/principles/APR-017-graceful-degradation.md): what
   to do when something fails
+
+## Amendments
+
+- 2026-12-27: R6 allows a path that the skill is about, and names temporary folders.

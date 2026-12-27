@@ -45,8 +45,8 @@ repository's profiles (DEF-002) applies in full, except where the record lists a
 | `refined` | Every rule holds, and local rules add to it | a local decision |
 | `deviates` | At least one rule does not hold | a local decision |
 
-`rules` may limit an exception to certain rules. The others stay in force. Without it, the exception covers the
-whole default.
+`rules` may limit an exception to certain rules. Without it, the exception covers the whole default. `paths` may limit
+it to certain files or folders, such as existing skills. Whatever is added elsewhere has to follow the rule.
 
 **R5. Local decisions are written down.** *Checked.* For `refined` and `deviates`, `decision` gives the path of a
 decision record in the same repository. The record says what is done instead and why.
@@ -128,3 +128,7 @@ is still open, and remove the entries one by one.
 - [DEF-002](DEF-002-kinds-and-profiles.md): which defaults belong to which repository
 - [Semantic Versioning 2.0.0](https://semver.org/)
 - [TOML](https://toml.io/)
+
+## Amendments
+
+- 2026-12-27: R4 adds `paths`.
