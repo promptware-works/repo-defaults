@@ -11,8 +11,8 @@ is itself the first one.
 | [DEF-002](DEF-002-kinds-and-profiles.md) | Which defaults apply to me? | Accepted |
 | [DEF-003](DEF-003-issues-and-decisions.md) | What must exist before work starts, and who may accept a decision? | Accepted |
 | [DEF-004](DEF-004-branches-and-releases.md) | Where do changes start, and how do they reach `main`? | Accepted |
-| [DEF-013](DEF-013-security-baseline.md) | Which protections does every repository need? | Proposed |
-| [DEF-014](DEF-014-ai-contributors.md) | What may an AI agent do, and who answers for it? | Proposed |
+| [DEF-013](DEF-013-security-baseline.md) | Which protections does every repository need? | Accepted |
+| [DEF-014](DEF-014-ai-contributors.md) | What may an AI agent do, and who answers for it? | Accepted |
 
 ## Promptware: skills, agents and prompts
 
@@ -33,7 +33,7 @@ is itself the first one.
 
 | Default | Question | Status |
 | --- | --- | --- |
-| [DEF-015](DEF-015-llm-maintained-wiki.md) | How can a model keep a wiki without losing the sources? | Proposed |
+| [DEF-015](DEF-015-llm-maintained-wiki.md) | How can a model keep a wiki without losing the sources? | Accepted |
 
 ## Marketplace: plugins that others install
 

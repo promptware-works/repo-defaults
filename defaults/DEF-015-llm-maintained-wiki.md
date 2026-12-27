@@ -1,10 +1,10 @@
 ---
 id: DEF-015
 title: LLM-maintained wiki
-status: Proposed
+status: Accepted
 profile: wiki
 created: 2026-12-27
-accepted:
+accepted: 2026-12-27
 supersedes:
 superseded_by:
 ---

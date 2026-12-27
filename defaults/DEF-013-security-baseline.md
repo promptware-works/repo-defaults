@@ -1,10 +1,10 @@
 ---
 id: DEF-013
 title: Security baseline
-status: Proposed
+status: Accepted
 profile: base
 created: 2026-12-27
-accepted:
+accepted: 2026-12-27
 supersedes:
 superseded_by:
 ---
