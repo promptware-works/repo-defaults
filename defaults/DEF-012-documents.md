@@ -24,7 +24,7 @@ colleague has a PDF of the same page with other times.
 Private details are harder to repair. A name is deleted from a page, but the old text stays in the history, where every
 new reader can find it.
 
-An AI agent adds to both. It writes a convincing page in seconds, and a guess in it looks like a fact.
+An AI agent writes a convincing page in seconds, and a guess in it looks like a fact.
 
 ## Rules
 
@@ -41,7 +41,7 @@ replacement if there is one. Documents with a status of their own, such as decis
 passwords or keys, no personal data or internal details that these readers should not have, and nothing that may not be
 shared. This is due:
 
-- in a public repository, before each push, to any branch
+- in a public repository, before each push to any branch, and before posting an issue, a change request or a comment
 - in a private one, before a copy leaves it
 
 Comments, tracked changes, file properties and details stored in images count as content. Before more people get access
@@ -55,13 +55,15 @@ and has read every text that an agent wrote before it reaches `main`. One person
 
 **R7. Sources where a reader needs them.** *Judgement.* Figures, quotations, legal or technical requirements, and
 statements that may be disputed or go out of date name their source. It stands next to the statement and leads to the
-passage, with a version or date if the source can change. Nobody names a source they have not opened.
+passage, with a version or date if the source can change. Nobody names a source they have not opened. An observation
+from experience needs no source if the text presents it as one.
 
 **R8. Unconfirmed is marked in place.** *Judgement.* A statement that is not confirmed says so where it stands, for
 example "Not confirmed: the hall may hold 200 people". A general note at the top is not enough.
 
-**R9. One place for each fact.** *Judgement.* Other pages link to it and do not repeat it. If two pages disagree, one is
-named as the page that counts, and the other is corrected.
+**R9. One place for each fact.** *Judgement.* Other pages link to it, and repeat no more than a short summary. If two
+pages disagree, one is named as the page that counts, and the other is corrected. Texts made to be copied are not
+affected.
 
 **R10. After a mistake, limit the damage first.** *Judgement.* If private content has become visible, the order is:
 
@@ -78,11 +80,11 @@ in force: tags that contain the content are deleted and never used again, and a 
 
 ## Why
 
-**`main`, not the moment of sending.** Counting a document as published when it is sent was considered. It is closer to
-everyday use, but the moment is often unclear, and `main` would mean something else.
+**`main`, not the moment of sending.** Counting a document as published when it is sent was considered. The moment is
+often unclear, and `main` would then mean something else.
 
-**Two checks at two moments.** In a public repository, everyone can read a draft. A privacy check just before the
-release would come too late.
+**Two checks at two moments.** In a public repository everyone can read a draft, so a check just before the release
+comes too late.
 
 **Marks for exceptions only.** A status line on every page was considered. It would say the same almost everywhere, and
 a wrong one would not stand out.
@@ -92,10 +94,9 @@ copied. A replaced password in an old commit is harmless; a home address is not.
 
 ## Cost
 
-- A correction to a copy goes through `main` first. In urgent cases, a `hotfix/...` branch shortens the way.
-- Before every push to a public repository, someone reads the change once more.
-- Finding and naming sources takes time, and links to them break.
-- No program can confirm these rules.
+- A correction to a copy goes through `main` first, if need be as a `hotfix/...`.
+- Before every push to a public repository, someone rereads the change.
+- Naming sources takes time, and links to them break.
 
 ## When to differ
 
@@ -109,6 +110,5 @@ There is no good reason to differ from R4 or R10.
 
 ## Related
 
-- [DEF-001](DEF-001-adoption-and-exceptions.md): exceptions that need a local decision
 - [DEF-003](DEF-003-issues-and-decisions.md): decision records and their status
-- [DEF-004](DEF-004-branches-and-releases.md): releases, tags and urgent repairs
+- [DEF-004](DEF-004-branches-and-releases.md): releases and tags
