@@ -3,8 +3,6 @@
 You do not have to meet every rule on the first day. Adopt now, write down honestly what is still open, and close the
 gaps one at a time. The first round takes an hour or two, and most of it is deciding, not typing.
 
-> `v0.1.0` is not published yet. The commands below work from that release on.
-
 ## 1. Look before you change anything
 
 Choose your kind with the table in [adopt-new](adopt-new.md#1-choose-the-kind). Then answer these questions about how

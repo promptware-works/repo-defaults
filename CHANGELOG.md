@@ -2,7 +2,7 @@
 
 Changes that adopters will notice, newest release first.
 
-## Unreleased
+## v0.1.0 (2026-12-27)
 
 - DEF-001 to DEF-004, the defaults of the base profile that every repository starts with.
 - DEF-005 to DEF-008, the defaults of the promptware profile. They cover host independence, consent, run outputs and

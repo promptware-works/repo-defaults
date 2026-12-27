@@ -5,8 +5,6 @@ can be checked.
 
 For a repository that already has content and habits, read [adopt-existing](adopt-existing.md) instead.
 
-> `v0.1.0` is not published yet. The commands below work from that release on.
-
 ## 1. Choose the kind
 
 Ask what would be missing if the repository disappeared.
