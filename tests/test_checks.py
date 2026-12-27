@@ -27,6 +27,27 @@ kind    = "promptware"
 DECISION = "---\ntitle: Use blue\nstatus: Accepted\n---\n\n# Use blue\n"
 SKILL = "skills/meeting-summary"
 MAIN_FILE = f"{SKILL}/SKILL.md"
+FLOW = ".github/workflows/check.yml"
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+WORKFLOW = f"""name: check
+on: [push]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: example/checkout@{COMMIT}   # v1.0.0
+      - uses: ./
+"""
+LOCK = """version: 'v0.0.3'
+workflows:
+  '.github/workflows/check.yml':
+    - 'example/checkout@v1'
+dependencies:
+  'example/checkout@v1':
+    ref: 'v1'
+"""
 
 # Keep the tests independent of the settings of whoever runs them.
 GIT = {
@@ -45,6 +66,9 @@ class Example:
         self.write(".gitignore", "outputs/\n")
         self.write("CHANGELOG.md", "# Changelog\n\n## v1.0.0 (2026-01-05)\n\n- First release.\n")
         self.write("docs/adr/0001-blue.md", DECISION)
+        self.write("SECURITY.md", "# Security\n\nWrite to the maintainer.\n")
+        self.write("AGENTS.md", "# Instructions for AI agents\n\nRead CONTRIBUTING.md.\n")
+        self.write(FLOW, WORKFLOW)
         shutil.copytree(HOME / "examples/meeting-summary", self.root / SKILL)
 
     def write(self, name, text):
@@ -188,6 +212,21 @@ def without(name):
     return lambda example: shutil.rmtree(example.root / name)
 
 
+def wiki(*changes):
+    """A small documentation repository with a wiki."""
+    def prepare(example):
+        shutil.rmtree(example.root / "skills")
+        example.change("repo-defaults.toml", '"promptware"', '"documentation"')
+        example.add("repo-defaults.toml", 'traits = ["wiki"]\n\n[wiki]\nsources = "sources"\npages = "wiki"\n')
+        example.write("sources/2027 report.md", "# Report\n")
+        example.write("wiki/index.md", "# Index\n\n- [Garden](topics/garden.md)\n")
+        example.write("wiki/topics/garden.md", "# Garden\n\nIt has two gates ([report](../../sources/2027%20report.md)).\n")
+        for change in changes:
+            change(example)
+
+    return prepare
+
+
 def own_defaults(*rules):
     text = "---\nid: DEF-001\n---\n" + "".join(f"\n**{rule}. Name.** *Checked.* Text.\n" for rule in rules)
     return new("defaults/DEF-001-first.md", text)
@@ -278,6 +317,46 @@ EXAMPLES = {
     ]),
     "DEF-004.R9": ([request("develop", "main"), request("develop", "main", then=main_flows_back)], [
         request("develop", "main", then=main_moves_on),
+    ]),
+    "DEF-013.R3": ([
+        nothing,
+        lambda e: ((e.root / "SECURITY.md").unlink(), e.write(".github/SECURITY.md", "Write to us.\n")) and None,
+    ], [lambda e: (e.root / "SECURITY.md").unlink(), new("SECURITY.md", "\n")]),
+    "DEF-013.R4": ([
+        nothing,
+        edit(FLOW, "permissions:\n  contents: read\n", "permissions: {}  # a job may write\n"),
+        edit(FLOW, "    runs-on", "    permissions:\n      contents: write\n    runs-on"),
+    ], [
+        edit(FLOW, "permissions:\n  contents: read\n", ""),
+        edit(FLOW, "contents: read", "contents: write"),
+        edit(FLOW, "permissions:\n  contents: read\n", "permissions: write-all\n"),
+        edit(FLOW, "    runs-on", "    permissions: write-all\n    runs-on"),
+    ]),
+    "DEF-013.R5": ([
+        nothing,
+        edit(FLOW, f"example/checkout@{COMMIT}", f"docker://example/tool@sha256:{COMMIT}{COMMIT[:24]}"),
+        lambda e: (e.change(FLOW, COMMIT, "v1"), e.write(".github/workflows/actions.lock", LOCK)) and None,
+    ], [
+        edit(FLOW, COMMIT, "v1"),
+        edit(FLOW, COMMIT, COMMIT[:12]),
+        new("tools/setup/action.yml", "runs:\n  using: composite\n  steps:\n    - uses: 'example/setup@main'\n"),
+        lambda e: (e.change(FLOW, COMMIT, "v2"), e.write(".github/workflows/actions.lock", LOCK)) and None,
+        more(FLOW, "  other:\n    uses: example/tools/.github/workflows/build.yml@v1\n"),
+    ]),
+    "DEF-014.R1": ([nothing], [lambda e: (e.root / "AGENTS.md").unlink(), new("AGENTS.md", "")]),
+    "DEF-015.R1": ([wiki()], [
+        wiki(edit("repo-defaults.toml", '[wiki]\nsources = "sources"\npages = "wiki"\n', "")),
+        wiki(edit("repo-defaults.toml", '"sources"', '"originals"')),
+        wiki(edit("repo-defaults.toml", '"sources"', '"wiki/topics"')),
+        wiki(edit("repo-defaults.toml", '"sources"', '".."')),
+    ]),
+    "DEF-015.R3": ([wiki()], [
+        wiki(edit("wiki/topics/garden.md", " ([report](../../sources/2027%20report.md))", "")),
+        wiki(edit("wiki/topics/garden.md", "2027%20report", "2026")),
+    ]),
+    "DEF-015.R6": ([wiki()], [
+        wiki(new("wiki/house.md", "# House\n\n[Report](../sources/2027%20report.md)\n")),
+        wiki(lambda e: (e.root / "wiki/index.md").unlink()),
     ]),
     "DEF-009.R2": ([
         update(plugin_version("1.1.0"), tidy("1.1.0")),
@@ -462,6 +541,8 @@ class Checks(unittest.TestCase):
         documentation, marketplace = {"DEF-012"}, {"DEF-009", "DEF-010", "DEF-011"}
         for_documents, for_skills, for_plugins = applied(documents("draft")), applied(nothing), applied(with_plugins())
         self.assertFalse(marketplace & (for_documents | for_skills))
+        self.assertFalse({"DEF-015"} & (for_documents | for_skills | for_plugins))
+        self.assertLessEqual({"DEF-013", "DEF-014", "DEF-015"} | documentation, applied(wiki()))
         self.assertLessEqual(promptware | marketplace, for_plugins)
         self.assertFalse(promptware & for_documents)
         self.assertLessEqual(documentation, for_documents)
@@ -525,13 +606,13 @@ class Checks(unittest.TestCase):
 
     def test_nothing_to_check_is_not_a_pass(self):
         def prepare(example):
-            shutil.rmtree(example.root / "skills")
-            shutil.rmtree(example.root / "docs")
+            for folder in ("skills", "docs", ".github"):
+                shutil.rmtree(example.root / folder)
 
         report = self.report(prepare)
         self.assertEqual([], report.failed)
         unchecked = {r.id for r, _ in report.unchecked}
-        self.assertLessEqual({"DEF-003.R4", "DEF-003.R9", "DEF-005.R6", "DEF-006.R1", "DEF-008.R4"}, unchecked)
+        self.assertLessEqual({"DEF-003.R4", "DEF-005.R6", "DEF-006.R1", "DEF-008.R4", "DEF-013.R4", "DEF-013.R5"}, unchecked)
 
     def test_an_undeclared_effect_leaves_the_shared_texts_unchecked(self):
         report = self.report(edit(MAIN_FILE, "  effect: write\n", ""))
@@ -598,8 +679,8 @@ class Checks(unittest.TestCase):
     def test_the_base_template_and_this_repository_follow_the_rules(self):
         with tempfile.TemporaryDirectory() as folder:
             shutil.copytree(HOME / "templates/base", folder, dirs_exist_ok=True)
-            self.assertEqual([], program.run(folder).failed)
-        failed = program.run(HOME).failed
+            self.assertEqual([], program.run(folder, defaults=self.defaults()).failed)
+        failed = program.run(HOME, defaults=self.defaults()).failed
         self.assertEqual([], [f for f in failed if f[0] != "DEF-004.R3"])
 
 

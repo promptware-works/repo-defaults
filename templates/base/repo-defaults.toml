@@ -12,6 +12,12 @@ adr_dir = "docs/adr"        # where this repository keeps its own decisions
 # folder  = "plugins/my-plugin"
 # version = "plugin.json"   # the file in that folder that holds the version
 
+# Only with the trait "wiki": the two folders (DEF-015.R1).
+#
+# [wiki]
+# sources = "sources"
+# pages   = "wiki"
+
 # List only the exceptions. Every other default for this kind applies.
 #
 # [exceptions.DEF-NNN]

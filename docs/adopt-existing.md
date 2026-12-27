@@ -15,6 +15,9 @@ the repository works today. Each "no" is something to fix, to postpone or to rec
 | Does each release have an entry in `CHANGELOG.md` and a tag? | DEF-004.R5, R8 |
 | Are lasting decisions written down in one folder? | DEF-003.R3, R4 |
 | Can a newcomer see who accepts decisions? | DEF-003.R5 |
+| Can someone report a weakness privately? | DEF-013.R3 |
+| Does your automation start with permission to read only, and is foreign code pinned? | DEF-013.R4, R5 |
+| Do AI agents find instructions, and does a person answer for their work? | DEF-014 |
 | Do your skills ask before they write or act? | DEF-006 |
 
 If most answers are "no", and you like it that way, these defaults may not suit the repository. You can still take
@@ -27,6 +30,8 @@ Work on a new branch. Get the release as described in [adopt-new](adopt-new.md#2
 ```sh
 cp ../repo-defaults/templates/base/repo-defaults.toml .
 ```
+
+If you have no `SECURITY.md` or `AGENTS.md`, copy them from the same folder and fill them in.
 
 Set `kind`. If your decision records are somewhere else, set `adr_dir` to that folder. Leave the exceptions empty for
 now.
