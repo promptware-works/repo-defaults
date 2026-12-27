@@ -227,6 +227,16 @@ def wiki(*changes):
     return prepare
 
 
+def jobs_with_permissions(second):
+    """No permissions at the top level: the first job names its own, and the second one gets this text."""
+    def prepare(example):
+        example.change(FLOW, "permissions:\n  contents: read\n", "")
+        example.change(FLOW, "    runs-on", "    permissions:\n      contents: read\n    runs-on")
+        example.add(FLOW, f"  report:\n{second}    runs-on: ubuntu-latest\n")
+
+    return prepare
+
+
 def own_defaults(*rules):
     text = "---\nid: DEF-001\n---\n" + "".join(f"\n**{rule}. Name.** *Checked.* Text.\n" for rule in rules)
     return new("defaults/DEF-001-first.md", text)
@@ -244,7 +254,16 @@ EXAMPLES = {
         edit("repo-defaults.toml", "source", "origin"),
         edit("repo-defaults.toml", "https://example.org/repo-defaults", "our copy"),
     ]),
-    "DEF-001.R4": ([nothing, exception('state = "deferred"\nrules = ["R2"]\nreason = "Until May."')], [
+    "DEF-001.R4": ([
+        nothing,
+        exception('state = "deferred"\nrules = ["R2"]\nreason = "Until May."'),
+        exception(f'state = "deferred"\nreason = "Until May."\npaths = ["{SKILL}/"]', name="DEF-008"),
+    ], [
+        exception('state = "deferred"\nreason = "Later."\npaths = "skills"'),
+        exception('state = "deferred"\nreason = "Later."\npaths = []'),
+        exception('state = "deferred"\nreason = "Later."\npaths = ["skills/gone"]'),
+        exception('state = "deferred"\nreason = "Later."\npaths = ["."]'),
+        exception('state = "deferred"\nreason = "Later."\npaths = ["../elsewhere"]'),
         exception('state = "ignored"\nreason = "Because."'),
         exception('state = "deferred"'),
         exception('state = "deferred"\nreason = "Later."\nrules = ["R99"]'),
@@ -326,7 +345,10 @@ EXAMPLES = {
         nothing,
         edit(FLOW, "permissions:\n  contents: read\n", "permissions: {}  # a job may write\n"),
         edit(FLOW, "    runs-on", "    permissions:\n      contents: write\n    runs-on"),
+        jobs_with_permissions("    permissions:\n      contents: read\n"),
     ], [
+        jobs_with_permissions(""),
+        jobs_with_permissions("    env:\n      permissions: none\n"),
         edit(FLOW, "permissions:\n  contents: read\n", ""),
         edit(FLOW, "contents: read", "contents: write"),
         edit(FLOW, "permissions:\n  contents: read\n", "permissions: write-all\n"),
@@ -416,12 +438,27 @@ EXAMPLES = {
         nothing,
         more(MAIN_FILE, "\nSee https://example.org/home/page and /summary, or `docs/usr/guide.md`.\n"),
         new(f"{SKILL}/scripts/run.sh", "#!/usr/bin/env bash\necho hello\n"),
+        more(MAIN_FILE, "\nThe settings are in `/etc/hosts`, `~/.profile` or C:\\Windows, and in /home/vscode/app.\n"),
+        new(f"{SKILL}/scripts/show.py", "print('the command\'s:\\n  ')\n"),
     ], [
         more(MAIN_FILE, "\nRead /home/ada/notes.md first.\n"),
-        more(MAIN_FILE, "\nRead `~/notes.md` first.\n"),
-        new(f"{SKILL}/scripts/run.py", 'open("C:\\\\notes.txt")\nopen("$HOME/notes")\n'),
+        more(MAIN_FILE, "\nWrite the result to `/tmp/notes.md`.\n"),
+        new(f"{SKILL}/scripts/run.py", 'open("C:\\\\Users\\\\ada\\\\notes.txt")\n'),
     ]),
-    "DEF-006.R1": ([nothing, edit(MAIN_FILE, "effect: write", 'effect: "act"  # sends mail')], [
+    "DEF-006.R1": ([
+        nothing,
+        edit(MAIN_FILE, "effect: write", 'effect: "act"  # sends mail'),
+        new("agents/helper.md", "---\nname: helper\nmetadata:\n  effect: answer\n---\n"),
+        new("commands/tidy.md", "# Tidy\n\n**Effect:** act\n\nDelete old notes.\n"),
+        new("commands/README.md", "# Commands\n"),
+        new(f"{SKILL}/agents/note.md", "Part of the skill.\n"),
+        with_plugins(new(f"{NOTES}/commands/tidy.md", "---\neffect: act\n---\n"), new("agents/own.md", "Not shipped.\n")),
+    ], [
+        new("agents/helper.md", "---\nname: helper\n---\n"),
+        new("commands/tidy.md", "# Tidy\n\n```\nEffect: act\n```\n"),
+        new("commands/tidy.md", "---\neffect: careful\n---\n"),
+        with_plugins(new(f"{NOTES}/commands/tidy.md", "Delete old notes.\n")),
+        lambda e: (shutil.rmtree(e.root / "skills"), e.write("agents/helper.md", "Help.\n")) and None,
         edit(MAIN_FILE, "effect: write", "effect: careful"),
         edit(MAIN_FILE, "  effect: write\n", ""),
     ]),
@@ -522,6 +559,37 @@ class Checks(unittest.TestCase):
         report = self.report(prepare)
         self.assertEqual(["DEF-007.R7"], [r.id for r, _ in report.excepted])
         self.assertNotIn("DEF-007.R7", [f[0] for f in report.failed])
+
+    def test_an_exception_for_paths_leaves_everything_else_checked(self):
+        bare = "---\nname: {0}\ndescription: Old.\n---\n"
+        limited = 'state = "deferred"\nreason = "Later."\npaths = ["skills/old"]\n'
+
+        def old_skill(example):
+            example.write("skills/old/SKILL.md", bare.format("old"))
+            exception(limited, "DEF-008")(example)
+            exception(limited + 'rules = ["R1", "R2"]', "DEF-006")(example)
+
+        def new_skill(example):
+            old_skill(example)
+            example.write("skills/old-two/SKILL.md", bare.format("old-two"))
+
+        report = self.report(old_skill)
+        self.assertEqual([], report.failed)
+        self.assertLessEqual({"DEF-006.R1", "DEF-008.R3", "DEF-008.R4"}, {r.id for r, _ in report.excepted})
+        self.assertIn("DEF-008.R1", [r.id for r in report.passed])
+        self.assertIn("DEF-006.R2", [r.id for r in report.judgement])  # a person still judges the other skills
+        failed = self.report(new_skill).failed
+        self.assertEqual({"DEF-006.R1", "DEF-008.R3", "DEF-008.R4"}, {f[0] for f in failed})
+        self.assertEqual({"skills/old-two/SKILL.md"}, {f[1] for f in failed})
+
+    def test_an_exception_with_invalid_paths_sets_nothing_aside(self):
+        for paths in ('"skills"', "[]", '["."]'):
+            def prepare(example):
+                example.change(MAIN_FILE, "  effect: write\n", "")
+                exception(f'state = "deferred"\nreason = "Later."\npaths = {paths}', "DEF-006")(example)
+
+            with self.subTest(paths=paths):
+                self.assertIn("DEF-006.R1", [f[0] for f in self.report(prepare).failed])
 
     def test_refined_and_invalid_exceptions_do_not_set_rules_aside(self):
         for state in ("refined", "whatever"):

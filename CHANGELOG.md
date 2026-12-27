@@ -2,6 +2,21 @@
 
 Changes that adopters will notice, newest release first.
 
+## v0.4.0 (2026-12-27)
+
+A trial with real plugin repositories led to these changes.
+
+- **Agents and commands need an effect.** The check now also reads Markdown files in folders named `agents` or
+  `commands` (DEF-006.R1). DEF-008.R10 says where the effect stands. This can bring new findings when you update.
+- An exception can be limited to `paths`, such as existing skills. New skills are then still checked (DEF-001.R4). If
+  you have deferred a rule for old skills, please add their paths.
+- **Fixed temporary folders are named in DEF-005.R6.** A path that the skill is about is now allowed. The check reports
+  only personal home folders and fixed temporary folders, and leaves other paths to a person.
+- A GitHub workflow passes DEF-013.R4 if each of its jobs names its own permissions.
+- The message for a missing `SECURITY.md` says what to do if your organisation has one policy for all repositories.
+- The check is much faster in large repositories.
+- The texts in `shared/` name the new release. Copy them again when you update; their content is the same.
+
 ## v0.3.0 (2026-12-27)
 
 New defaults apply as soon as you update. No existing rule has changed for repositories without the new trait.

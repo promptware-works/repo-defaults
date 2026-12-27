@@ -63,7 +63,8 @@ still works.
 without a prompt. It names no tool that can carry out an `act` step.
 
 **R10. Agents and single prompts follow along.** *Judgement.* Their file formats depend on the tool. They still state
-a version, an effect and the five sections, wherever their format has room for them.
+a version, an effect and the five sections, wherever their format has room for them. The effect stands in the header, or
+in the text as a line such as `Effect: act`.
 
 **R11. Skills with access carry the secrets text.** *Judgement.* A skill that uses a service with a login, or handles
 secrets in any other way, includes a copy of [shared/secrets.md](../shared/secrets.md), unchanged.
@@ -116,9 +117,9 @@ heading teaches authors to fill space.
 - **Your tool does not read this format.** Record `deviates` for R1 and R3 and for DEF-006.R1,
   and say where the same facts are kept.
 - **Skills taken over from someone else** and kept unchanged. Record `deviates` for this default,
-  for DEF-006.R1 and R10, and for DEF-007.R9. An exception covers every skill in the repository, so consider keeping
-  these in one of their own.
-- **A large collection** that cannot change at once. Record `deferred`, and rearrange each skill when it is next edited.
+  for DEF-006.R1 and R10, and for DEF-007.R9. Name these skills in `paths`, so that your own are still checked.
+- **A large collection** that cannot change at once. Record `deferred`, name the skills in `paths`, and rearrange each
+  one when it is next edited.
 
 ## Related
 
@@ -126,3 +127,7 @@ heading teaches authors to fill space.
 - [DEF-007](DEF-007-run-outputs.md): where results go, and the outputs text
 - [APR-001](https://github.com/promptware-works/promptarch/blob/main/principles/APR-001-aspect.md): a fuller framework
   for specifying skills and agents
+
+## Amendments
+
+- 2026-12-27: R10 says where an agent or a single prompt states its effect.

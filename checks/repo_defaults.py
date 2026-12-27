@@ -27,7 +27,7 @@ from functools import cached_property
 from pathlib import Path
 from urllib.parse import unquote
 
-VERSION = "v0.3.0"
+VERSION = "v0.4.0"
 HOME = Path(__file__).resolve().parent.parent
 RECORD = "repo-defaults.toml"
 
@@ -44,6 +44,7 @@ EFFECTS = ("answer", "write", "act")
 # A checked folder may bring its own git settings. This one could start a program, so it is switched off.
 GIT_SAFE = ("-c", "core.fsmonitor=false", "--no-optional-locks")
 TEST_FOLDERS = {"tests", "fixtures"}
+PROMPT_FOLDERS = ("agents", "commands")
 SEMVER = re.compile(r"(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?")
 LEVELS = ("no", "patch", "minor", "major")
 SECTIONS = ["Goal", "Input", "Steps", "Result", "Limits"]
@@ -291,10 +292,35 @@ class Repo:
             raise NotChecked("found no SKILL.md to check")
         return found
 
+    @cached_property
+    def below(self):
+        """The files below each folder. Looking them up is much faster than comparing every file with every folder."""
+        found = {}
+        for path in self.files:
+            for folder in path.relative_to(self.root).parents:
+                found.setdefault(self.root / folder, []).append(path)
+        return found
+
     def files_of(self, skill):
-        samples = [p.parent for p in self.samples]
-        own = [p for p in self.files if p.is_relative_to(skill.folder)]
-        return [p for p in own if not any(p.is_relative_to(folder) for folder in samples)]
+        samples = {p.parent for p in self.samples}
+        return [p for p in self.below.get(skill.folder, []) if not samples & set(p.parents)]
+
+    @cached_property
+    def prompts(self):
+        """Agents and commands: Markdown files below folders of that name, in each plugin or at the root."""
+        places = [self.root]
+        if "marketplace" in self.profiles:
+            places = [(self.root / plugin.folder).resolve() for plugin in self.plugins]
+        skills = {p.parent for p in self.files if p.name == "SKILL.md"}
+        found = set()
+        for place in places:
+            for name in PROMPT_FOLDERS:
+                for path in self.below.get(place / name, []):
+                    inner = path.relative_to(place).parts[:-1]
+                    if path.suffix == ".md" and path.name != "README.md" and not TEST_FOLDERS & set(inner):
+                        if not skills & set(path.parents):
+                            found.add(path)
+        return sorted(found)
 
     @cached_property
     def plugins(self):
@@ -512,6 +538,16 @@ def exception_states(repo):
             for rule in rules:
                 if not isinstance(rule, str) or rule not in known[name]:
                     yield RECORD, f"exceptions.{name}: there is no rule {rule}"
+        paths = entry.get("paths", ["-"])
+        if not isinstance(paths, list) or not paths or not all(isinstance(p, str) and p for p in paths):
+            yield RECORD, f'exceptions.{name}: paths must be a list such as ["skills/old-one"], or be left out'
+        elif "paths" in entry:
+            for path in paths:
+                target = (repo.root / path).resolve()
+                if target == repo.root or not target.is_relative_to(repo.root):
+                    yield RECORD, f"exceptions.{name}: {path} is not a file or folder inside this repository"
+                elif not target.exists():
+                    yield RECORD, f"exceptions.{name}: {path} no longer exists. Remove it from paths"
 
 
 @check("DEF-001.R5", "that the file exists, not that it is a decision record")
@@ -641,13 +677,15 @@ def main_flows_back(repo):
         yield repo.request.source, "does not contain everything in main. Merge main into it first"
 
 
+# System files, containers and "~" are often what a skill is about, so a person has to judge them.
 FIXED = re.compile(
-    r"(?<![\w.:/~}>-])/(?:Users|home|root|tmp|var|etc|opt|usr|mnt|srv|private|Applications|Library)/[\w.~-]*"
-    r"|(?<![\w/])~/[\w.-]*|\$\{?HOME\b\}?|%USERPROFILE%|(?<![A-Za-z])[A-Za-z]:\\\w+|\bfile:///\S*"
+    r"(?<![\w.:/~}>-])/(?:Users|home)/(?!(?:vscode|user|username|you|runner|node|ubuntu)\b)\w[\w./-]*"
+    r"|(?<![\w.:/~}>-])/(?:private/)?(?:var/)?tmp/[\w./-]*"
+    r"|(?<![A-Za-z])[A-Za-z]:\\+Users\\+(?!(?:user|username|you)\b)\w+"
 )
 
 
-@check("DEF-005.R6", "the usual forms of such paths, in folders with a SKILL.md")
+@check("DEF-005.R6", "personal home folders and fixed temporary folders, not other absolute paths")
 def fixed_locations(repo):
     for skill in repo.skills:
         for path in repo.files_of(skill):
@@ -657,15 +695,36 @@ def fixed_locations(repo):
             for number, line in enumerate(data.decode("utf-8", "replace").split("\n"), 1):
                 found = None if line.startswith("#!") else FIXED.search(line)
                 if found:
-                    yield f"{repo.show(path)}:{number}", f"contains {found.group()}. Use a path relative to the skill or workspace"
+                    yield f"{repo.show(path)}:{number}", f"contains {found.group()}. Use a path in the workspace or the skill"
 
 
-@check("DEF-006.R1", "SKILL.md files, not agents or single prompts")
+def prompt_effect(text):
+    """Return the effect of an agent or a command: from its header, or from a line such as "Effect: act"."""
+    lines, body = split_header(text)
+    header = parse_header(lines)
+    metadata = header.get("metadata")
+    effect = (metadata.get("effect") if isinstance(metadata, dict) else "") or header.get("effect")
+    line = re.search(r"^[-*\s]*effect\**\s*:\**\s*`?(\w+)", without_code(body), re.M | re.I)
+    return effect if isinstance(effect, str) and effect else line.group(1).lower() if line else ""
+
+
+@check("DEF-006.R1", "SKILL.md files, and Markdown files in folders named agents or commands")
 def declared_effect(repo):
-    for skill in repo.skills:
+    try:
+        prompts, unknown = repo.prompts, None
+    except NotChecked as reason:
+        prompts, unknown = [], reason
+    skills = [] if prompts and not any(p.name == "SKILL.md" for p in repo.files) else repo.skills
+    for skill in skills:
         if skill.effect not in EFFECTS:
             found = skill.effect or "none"
             yield repo.show(skill.folder / "SKILL.md"), f"metadata.effect must be answer, write or act; found: {found}"
+    for path in prompts:
+        effect = prompt_effect(read(path))
+        if effect not in EFFECTS:
+            yield repo.show(path), f'add an effect to the header, or a line such as "Effect: answer"; found: {effect or "none"}'
+    if unknown and all(skill.effect in EFFECTS for skill in skills):
+        raise unknown
 
 
 def carried(repo, name):
@@ -837,9 +896,8 @@ def plugins_listed(repo):
 def package(repo, plugin):
     """Yield each file of a plugin, with its path inside the plugin."""
     folder = (repo.root / plugin.folder).resolve()
-    for path in repo.files:
-        if path.is_relative_to(folder):
-            yield path, path.relative_to(folder)
+    for path in repo.below.get(folder, []):
+        yield path, path.relative_to(folder)
 
 
 @check("DEF-010.R1", "that a licence is there")
@@ -877,22 +935,51 @@ def released_versions(repo):
 def security_policy(repo):
     places = {(repo.root / folder).resolve() for folder in (".", "docs", ".github")}
     if not any(p.name.lower() == "security.md" and p.parent in places and read(p).strip() for p in repo.files):
-        yield "SECURITY.md", "is missing or empty. Copy it from templates/base/, and say how to report a problem privately"
+        yield "SECURITY.md", (
+            "is missing or empty. Copy it from templates/base/, and say how to report a problem privately. "
+            "If your organisation has one policy for all repositories, a sentence that points there is enough"
+        )
+
+
+def own_permissions(lines):
+    """Tell for each job of a workflow whether it names its own permissions."""
+    found, name, job_indent, key_indent = {}, None, None, None
+    start = next((n for n, line in enumerate(lines) if line.startswith("jobs:")), len(lines))
+    for line in filter(None, lines[start + 1 :]):
+        indent = len(line) - len(line.lstrip())
+        if not indent:
+            break
+        job_indent = job_indent or indent
+        if indent == job_indent:
+            name, key_indent = line.strip().rstrip(":"), None
+            found[name] = False
+        elif name:
+            key_indent = key_indent or indent
+            if indent == key_indent and line.strip().startswith("permissions:"):
+                found[name] = True
+    return found
 
 
 @check("DEF-013.R4", "the permissions in GitHub workflows, not whether a job needs what it asks for")
 def automation_reads(repo):
+    # Without permissions at the top level, every job has to name its own.
     for path in repo.workflows:
         lines = [re.sub(r"(^|\s)#.*", "", line).rstrip() for line in read(path).split("\n")]
         start = next((n for n, line in enumerate(lines) if line.startswith("permissions:")), None)
+        given = []
         if start is None:
-            yield repo.show(path), "add permissions with contents: read at the top level, above jobs"
-            continue
-        given = [lines[start].removeprefix("permissions:")]
-        for line in lines[start + 1 :]:
-            if line and not line[0].isspace():
-                break
-            given.append(line)
+            jobs = own_permissions(lines)
+            if not jobs or not all(jobs.values()):
+                without = ", ".join(name for name, own in jobs.items() if not own)
+                note = f". These jobs name none of their own: {without}" if without else ""
+                yield repo.show(path), f"add permissions with contents: read at the top level, above jobs{note}"
+                continue
+        else:
+            given.append(lines[start].removeprefix("permissions:"))
+            for line in lines[start + 1 :]:
+                if line and not line[0].isspace():
+                    break
+                given.append(line)
         if re.search(r"\bwrite(-all)?\b", " ".join(given)):
             yield f"{repo.show(path)}:{start + 1}", "gives every job permission to write. Move it to the job that needs it"
         for number, line in enumerate(lines, 1):
@@ -1003,6 +1090,22 @@ def excepted(repo, rule):
     return None
 
 
+def limited(repo, rule):
+    """Return the files and folders to which an exception is limited, or None if it covers the whole repository."""
+    entry = exceptions(repo)[rule.id.split(".")[0]]
+    if "paths" not in entry:
+        return None
+    paths = entry["paths"] if isinstance(entry["paths"], list) else []
+    targets = [(repo.root / path).resolve() for path in paths if isinstance(path, str) and path]
+    return [target for target in targets if target != repo.root]
+
+
+def covered(repo, where, paths):
+    """Tell whether a problem lies in one of these files or folders. A line number may follow the file."""
+    place = (repo.root / re.sub(r":\d+$", "", where)).resolve()
+    return any(place.is_relative_to(path) for path in paths)
+
+
 def run(root, request=None, defaults=None):
     repo = Repo(Path(root).resolve(), request, defaults=defaults or load_defaults(HOME / "defaults"))
     report, path = Report(), repo.root / RECORD
@@ -1024,9 +1127,12 @@ def run(root, request=None, defaults=None):
             if rule.withdrawn:
                 continue
             state = excepted(repo, rule)
-            if state:
-                report.excepted.append((rule, state))
-            elif not rule.checked:
+            paths = limited(repo, rule) if state else None
+            if state and (paths is None or not rule.checked):
+                report.excepted.append((rule, state if paths is None else f"{state}, only for the paths in the record"))
+            if state and paths is None:
+                continue
+            if not rule.checked:
                 report.judgement.append(rule)
             elif rule.id not in CHECKS:
                 report.unchecked.append((rule, "this program has no check for it"))
@@ -1036,6 +1142,14 @@ def run(root, request=None, defaults=None):
                 except NotChecked as reason:
                     report.unchecked.append((rule, str(reason)))
                     continue
+                if paths is not None:
+                    found = len(problems)
+                    problems = [(where, message) for where, message in problems if not covered(repo, where, paths)]
+                    if found > len(problems):
+                        note = f"{state} for {found - len(problems)} problem(s) in the paths of the record"
+                        report.excepted.append((rule, note))
+                        if not problems:
+                            continue
                 report.failed += [(rule.id, where, message) for where, message in problems]
                 if not problems:
                     report.passed.append(rule)
