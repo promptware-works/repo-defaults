@@ -1,0 +1,14 @@
+repo-defaults
+Copyright 2026 D. Maxios and repo-defaults contributors
+
+This repository uses three licences:
+
+- Text: Creative Commons Attribution 4.0 International (LICENSE-docs).
+  Covers defaults/, docs/ and the Markdown files at the root, except as listed below.
+
+- Code: Apache License 2.0 (LICENSE).
+  Covers programs, tests, workflows and configuration files, except as listed below.
+
+- Material made to be copied: CC0 1.0 Universal (LICENSE-templates).
+  Covers templates/, shared/, examples/ and defaults/TEMPLATE.md, whatever the file type.
+  You may use these files without naming the source.

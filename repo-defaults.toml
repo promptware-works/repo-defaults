@@ -1,0 +1,13 @@
+# The working rules this repository follows, and where it differs.
+# It is its own first adopter.
+
+source  = "https://github.com/promptware-works/repo-defaults"
+version = "v0.1.0"
+kind    = "documentation"   # the main product is the defaults, which people read
+traits  = []
+adr_dir = "docs/adr"        # decisions about this repository itself; none so far
+
+[exceptions.DEF-001]
+state  = "deferred"
+rules  = ["R2"]
+reason = "v0.1.0 is not published yet. This entry is removed with that release."

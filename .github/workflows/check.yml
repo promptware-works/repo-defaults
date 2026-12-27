@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Runs the tests, then checks this repository with its own action.
+
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main, draft]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0   # the branch rules need the full history
+          persist-credentials: false
+      - name: Run the tests
+        run: python3 -m unittest discover tests
+      - name: Check this repository
+        if: always()
+        uses: ./

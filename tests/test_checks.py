@@ -1,0 +1,455 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Every rule marked Checked has at least one example that passes and one that fails.
+
+    python3 -m unittest discover tests
+
+Each example starts from a small repository that follows every rule, and changes one thing.
+"""
+
+import contextlib
+import io
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HOME = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(HOME / "checks"))
+import repo_defaults as program  # noqa: E402
+
+RECORD = f"""source  = "https://example.org/repo-defaults"
+version = "{program.VERSION}"
+kind    = "promptware"
+"""
+DECISION = "---\ntitle: Use blue\nstatus: Accepted\n---\n\n# Use blue\n"
+SKILL = "skills/meeting-summary"
+MAIN_FILE = f"{SKILL}/SKILL.md"
+
+# Keep the tests independent of the settings of whoever runs them.
+GIT = {
+    **os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
+    "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.org",
+    "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.org",
+}
+
+
+class Example:
+    """A repository in a temporary folder that follows every default."""
+
+    def __init__(self, root):
+        self.root = Path(root).resolve()
+        self.write("repo-defaults.toml", RECORD)
+        self.write(".gitignore", "outputs/\n")
+        self.write("CHANGELOG.md", "# Changelog\n\n## v1.0.0 (2026-01-05)\n\n- First release.\n")
+        self.write("docs/adr/0001-blue.md", DECISION)
+        shutil.copytree(HOME / "examples/meeting-summary", self.root / SKILL)
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def change(self, name, old, new):
+        text = (self.root / name).read_text(encoding="utf-8")
+        assert old in text, f"{old!r} is not in {name}"
+        self.write(name, text.replace(old, new, 1))
+
+    def add(self, name, text):
+        self.write(name, (self.root / name).read_text(encoding="utf-8") + text)
+
+    def git(self, *arguments):
+        subprocess.run(["git", "-C", str(self.root), *arguments], check=True, capture_output=True, env=GIT)
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", "Example")
+
+    def branches(self, collecting="develop"):
+        """Release what is there on main, then continue on the collecting branch."""
+        self.git("init", "-q", "-b", "main")
+        self.commit()
+        self.git("switch", "-q", "-c", collecting)
+
+    def release(self, version="v1.1.0"):
+        self.change("CHANGELOG.md", "# Changelog\n", f"# Changelog\n\n## {version}\n\n- News.\n")
+        self.commit()
+
+
+def nothing(example):
+    return None
+
+
+def edit(name, old, new):
+    return lambda example: example.change(name, old, new)
+
+
+def more(name, text):
+    return lambda example: example.add(name, text)
+
+
+def new(name, text):
+    return lambda example: example.write(name, text)
+
+
+def exception(text, name="DEF-004"):
+    return more("repo-defaults.toml", f"\n[exceptions.{name}]\n{text}\n")
+
+
+def request(source, target, fork=False, release=True, then=None):
+    def prepare(example):
+        example.branches()
+        if source not in ("develop", "main"):
+            example.git("switch", "-q", "-c", source)
+        if release:
+            example.release()
+        if then:
+            then(example)
+        return program.Request(source, target, fork)
+
+    return prepare
+
+
+def main_moves_on(example):
+    example.git("switch", "-q", "main")
+    example.commit()
+    example.git("switch", "-q", "develop")
+
+
+def main_flows_back(example):
+    main_moves_on(example)
+    example.git("merge", "-q", "--no-edit", "main")
+
+
+def documents(collecting):
+    def prepare(example):
+        example.change("repo-defaults.toml", '"promptware"', '"documentation"')
+        example.branches(collecting)
+
+    return prepare
+
+
+def own_defaults(*rules):
+    text = "---\nid: DEF-001\n---\n" + "".join(f"\n**{rule}. Name.** *Checked.* Text.\n" for rule in rules)
+    return new("defaults/DEF-001-first.md", text)
+
+
+# rule: (examples that pass, examples that fail)
+EXAMPLES = {
+    "DEF-001.R1": ([nothing], [
+        lambda e: (e.root / "repo-defaults.toml").unlink(),
+        new("repo-defaults.toml", ""),
+        new("repo-defaults.toml", "kind = promptware"),
+    ]),
+    "DEF-001.R2": ([nothing, edit("repo-defaults.toml", "https://example.org/", "git@example.org:team/")], [
+        edit("repo-defaults.toml", program.VERSION, "main"),
+        edit("repo-defaults.toml", "source", "origin"),
+        edit("repo-defaults.toml", "https://example.org/repo-defaults", "our copy"),
+    ]),
+    "DEF-001.R4": ([nothing, exception('state = "deferred"\nrules = ["R2"]\nreason = "Until May."')], [
+        exception('state = "ignored"\nreason = "Because."'),
+        exception('state = "deferred"'),
+        exception('state = "deferred"\nreason = "Later."\nrules = ["R99"]'),
+        exception('state = "deferred"\nreason = "Later."', name="DEF-999"),
+        exception('state = "deferred"\nreason = "Later."\nrules = [["R1"]]'),
+        lambda e: (exception('state = "deferred"\nreason = "Later."', name="DEF-001")(e),
+                   exception('state = "deferred"', name="DEF-006")(e)) and None,
+    ]),
+    "DEF-001.R5": ([exception('state = "deviates"\nreason = "Own tool."\ndecision = "docs/adr/0001-blue.md"')], [
+        exception('state = "deviates"\nreason = "Own tool."'),
+        exception('state = "refined"\nreason = "More."\ndecision = "docs/adr/0002-none.md"'),
+        exception('state = "refined"\nreason = "More."\ndecision = "../elsewhere.md"'),
+    ]),
+    "DEF-001.R8": ([nothing], [edit("repo-defaults.toml", program.VERSION, "v0.0.9")]),
+    "DEF-001.R10": ([own_defaults("R1", "R2")], [
+        own_defaults("R1", "R3"),
+        own_defaults("R1", "R1"),
+        new("defaults/DEF-002-other.md", "---\nid: DEF-001\n---\n"),
+    ]),
+    "DEF-002.R1": ([nothing, edit("repo-defaults.toml", '"promptware"', '"hybrid"')], [
+        edit("repo-defaults.toml", '"promptware"', '"library"'),
+        edit("repo-defaults.toml", '"promptware"', '["promptware", "codeware"]'),
+    ]),
+    "DEF-002.R4": ([more("repo-defaults.toml", 'traits = ["marketplace"]\n')], [
+        more("repo-defaults.toml", 'traits = ["shop"]\n'),
+        more("repo-defaults.toml", 'traits = "marketplace"\n'),
+        lambda e: (e.change("repo-defaults.toml", '"promptware"', '"codeware"'),
+                   e.add("repo-defaults.toml", 'traits = ["marketplace"]\n')) and None,
+    ]),
+    "DEF-002.R5": ([exception('state = "deferred"\nreason = "Later."', name="DEF-007")], [
+        lambda e: (e.change("repo-defaults.toml", '"promptware"', '"codeware"'),
+                   exception('state = "deferred"\nreason = "Later."', name="DEF-007")(e)) and None,
+    ]),
+    "DEF-003.R4": ([
+        nothing,
+        new("docs/adr/README.md", "# Index\n"),
+        new("docs/adr/0002-red.md", "# Use red\n\n**Status**: Proposed\n"),
+        new("docs/adr/0002-red.md", "# 2. Use red\n\nDate: 2026-01-05\n\n## Status\n\nAccepted\n\n## Context\n"),
+        new("docs/adr/0002-red.md", "# 2. Use red\n\n## Status\n\nSuperseded by 0003\n"),
+        new("docs/adr/0002-red.md", "---\nstatus: Superseded by 0003\n---\n"),
+    ], [
+        new("docs/adr/0002-red.md", "# Use red\n"),
+        new("docs/adr/0002-red.md", "---\nstatus: Agreed\n---\n"),
+        new("docs/adr/0002-red.md", "# Use red\n\n## Status\n\nProposed, Accepted or Superseded\n"),
+        new("docs/adr/0002-red.md", "# Use red\n\n## Status\n\n## Context\n\nAccepted by all.\n"),
+    ]),
+    "DEF-003.R9": ([
+        new("docs/adr/0002-red.md", "---\nstatus: Superseded\nsuperseded_by: 0003-green.md\n---\n"),
+        new("docs/adr/0002-red.md", "---\nstatus: Superseded\n---\n\nWithdrawn in May.\n"),
+        new("docs/adr/0002-red.md", "---\nstatus: Superseded by 0003\n---\n"),
+    ], [new("docs/adr/0002-red.md", "---\nstatus: Superseded\nsuperseded_by:\n---\n\n# Use red\n")]),
+    "DEF-004.R2": ([request("develop", "main"), request("hotfix/crash", "main")], [
+        request("new-export", "main"),
+        request("develop", "main", fork=True),
+    ]),
+    "DEF-004.R3": ([
+        lambda e: e.branches(), documents("draft"), request("new-export", "develop", fork=True),
+    ], [
+        lambda e: e.branches("next"),
+        documents("develop"),
+        request("new-export", "draft"),
+        request("new-export", "other", fork=True),
+    ]),
+    "DEF-004.R5": ([
+        request("develop", "main"),
+        request("develop", "main", release=False, then=lambda e: e.release("2026-12-27")),
+    ], [
+        request("develop", "main", release=False),
+        request("develop", "main", release=False, then=more("CHANGELOG.md", "\n<!--\n## v2.0.0\n-->\n")),
+    ]),
+    "DEF-004.R9": ([request("develop", "main"), request("develop", "main", then=main_flows_back)], [
+        request("develop", "main", then=main_moves_on),
+    ]),
+    "DEF-005.R6": ([
+        nothing,
+        more(MAIN_FILE, "\nSee https://example.org/home/page and /summary, or `docs/usr/guide.md`.\n"),
+        new(f"{SKILL}/scripts/run.sh", "#!/usr/bin/env bash\necho hello\n"),
+    ], [
+        more(MAIN_FILE, "\nRead /home/ada/notes.md first.\n"),
+        more(MAIN_FILE, "\nRead `~/notes.md` first.\n"),
+        new(f"{SKILL}/scripts/run.py", 'open("C:\\\\notes.txt")\nopen("$HOME/notes")\n'),
+    ]),
+    "DEF-006.R1": ([nothing, edit(MAIN_FILE, "effect: write", 'effect: "act"  # sends mail')], [
+        edit(MAIN_FILE, "effect: write", "effect: careful"),
+        edit(MAIN_FILE, "  effect: write\n", ""),
+    ]),
+    "DEF-006.R10": ([
+        nothing,
+        lambda e: (e.change(MAIN_FILE, "effect: write", "effect: answer"),
+                   (e.root / SKILL / "references/consent.md").unlink()) and None,
+    ], [
+        lambda e: (e.root / SKILL / "references/consent.md").unlink(),
+        edit(f"{SKILL}/references/consent.md", "Wait for a clear yes.", "Continue."),
+    ]),
+    "DEF-007.R7": ([nothing], [new(".gitignore", "build/\n# outputs/\n"), lambda e: (e.root / ".gitignore").unlink()]),
+    "DEF-007.R9": ([nothing], [
+        lambda e: (e.root / SKILL / "references/outputs.md").unlink(),
+        more(f"{SKILL}/references/outputs.md", "\nOr anywhere else.\n"),
+    ]),
+    "DEF-008.R1": ([nothing, edit(MAIN_FILE, "description: Summarises", "description: >\n  Summarises")], [
+        edit(MAIN_FILE, "name: meeting-summary", "name: summary"),
+        edit(MAIN_FILE, "name: meeting-summary", "name: Meeting_Summary"),
+        edit(MAIN_FILE, "description: ", "about: "),
+        edit(MAIN_FILE, "description: ", "description: " + "long " * 250),
+    ]),
+    "DEF-008.R3": ([nothing, edit(MAIN_FILE, "metadata:\n", "version: 0.1.0\nmetadata:\n")], [
+        edit(MAIN_FILE, '  version: "0.1.0"\n', ""),
+        edit(MAIN_FILE, "metadata:\n  version: \"0.1.0\"\n  effect: write\n", "version: 0.1.0\neffect: write\n"),
+    ]),
+    "DEF-008.R4": ([nothing, more(MAIN_FILE, "\n## Notes\n\nMore.\n")], [
+        edit(MAIN_FILE, "## Limits", "## Boundaries"),
+        edit(MAIN_FILE, "## Goal", "## Background\n\nLong ago.\n\n## Goal"),
+        edit(MAIN_FILE, "## Limits", "```\n## Limits\n```"),
+    ]),
+    "DEF-008.R6": ([nothing], [
+        edit(MAIN_FILE, "[consent](references/consent.md)", "the consent text"),
+        lambda e: (e.root / SKILL / "references/consent.md").rename(e.root / SKILL / "consent.md") and None,
+        new(f"{SKILL}/references/secrets.md", "# Secrets\n"),
+    ]),
+    "DEF-008.R7": ([more(MAIN_FILE, "More.\n" * 400)], [more(MAIN_FILE, "More.\n" * 500)]),
+    "DEF-008.R8": ([
+        more(MAIN_FILE, "\n[Site](https://example.org), [above](#goal), [text](references/outputs.md#outputs)\n"),
+    ], [
+        more(MAIN_FILE, "\n[Shared](../shared/style.md)\n"),
+        more(MAIN_FILE, "\n[Style]: /shared/style.md\n"),
+        more(f"{SKILL}/references/outputs.md", "\n[Up](../../other/SKILL.md)\n"),
+    ]),
+}
+
+
+class Checks(unittest.TestCase):
+    def report(self, prepare):
+        with tempfile.TemporaryDirectory() as folder:
+            example = Example(folder)
+            prepared = prepare(example)
+            return program.run(example.root, prepared if isinstance(prepared, program.Request) else None)
+
+    def test_every_checked_rule_has_both_examples(self):
+        checked = {r.id for d in program.load_defaults(HOME / "defaults") for r in d.rules if r.checked}
+        self.assertEqual(checked, set(program.CHECKS))
+        self.assertEqual(checked, set(EXAMPLES))
+        for rule, (good, bad) in EXAMPLES.items():
+            self.assertTrue(good and bad, rule)
+
+    def test_examples(self):
+        for rule, (good, bad) in EXAMPLES.items():
+            for number, prepare in enumerate(good, 1):
+                with self.subTest(rule=rule, passes=number):
+                    report = self.report(prepare)
+                    self.assertEqual([], [f for f in report.failed if f[0] == rule])
+                    self.assertIn(rule, [r.id for r in report.passed])
+            for number, prepare in enumerate(bad, 1):
+                with self.subTest(rule=rule, fails=number):
+                    self.assertIn(rule, [f[0] for f in self.report(prepare).failed])
+
+    def test_a_good_repository_has_no_failures(self):
+        self.assertEqual([], self.report(lambda e: e.branches()).failed)
+        self.assertEqual([], self.report(request("develop", "main")).failed)
+
+    def test_every_rule_appears_once_in_the_report(self):
+        report = self.report(nothing)
+        listed = [r.id for r in report.passed + report.judgement]
+        listed += [r.id for r, _ in report.excepted + report.unchecked] + list({f[0] for f in report.failed})
+        profiles = [d for d in program.load_defaults(HOME / "defaults") if d.header["profile"] in ("base", "promptware")]
+        self.assertEqual(sorted(r.id for d in profiles for r in d.rules), sorted(listed))
+
+    def test_an_exception_sets_a_rule_aside_and_is_reported(self):
+        def prepare(example):
+            example.write(".gitignore", "")
+            exception('state = "deferred"\nrules = ["R7"]\nreason = "Until May."', name="DEF-007")(example)
+
+        report = self.report(prepare)
+        self.assertEqual(["DEF-007.R7"], [r.id for r, _ in report.excepted])
+        self.assertNotIn("DEF-007.R7", [f[0] for f in report.failed])
+
+    def test_refined_and_invalid_exceptions_do_not_set_rules_aside(self):
+        for state in ("refined", "whatever"):
+            def prepare(example):
+                example.write(".gitignore", "")
+                exception(f'state = "{state}"\nreason = "Why."\ndecision = "docs/adr/0001-blue.md"', "DEF-007")(example)
+
+            with self.subTest(state=state):
+                self.assertIn("DEF-007.R7", [f[0] for f in self.report(prepare).failed])
+
+    def test_other_kinds_do_not_get_the_promptware_rules(self):
+        report = self.report(documents("draft"))
+        self.assertFalse([r.id for r in report.passed + report.judgement if r.id >= "DEF-005"])
+
+    def test_before_the_first_release_main_is_free(self):
+        def prepare(example):
+            example.write("CHANGELOG.md", "# Changelog\n")
+            example.branches()
+            return program.Request("anything", "main")
+
+        report = self.report(prepare)
+        self.assertEqual([], report.failed)
+        self.assertIn("DEF-004.R2", [r.id for r, _ in report.unchecked])
+
+    def test_an_incomplete_history_is_reported_and_not_passed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            example = Example(Path(folder) / "full")
+            example.branches()
+            example.release()
+            copy = Path(folder) / "shallow"
+            subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{example.root}", str(copy)], check=True, env=GIT)
+            report = program.run(copy, program.Request("develop", "main"))
+        self.assertIn("DEF-004.R9", [r.id for r, _ in report.unchecked])
+
+    def test_sample_skills_in_test_folders_are_skipped_and_listed(self):
+        samples = [f"{SKILL}/tests/fixtures/greet/SKILL.md", "fixtures/greet/SKILL.md"]
+
+        def prepare(example):
+            for sample in samples:
+                example.write(sample, "Read /home/ada/notes.md.\n")
+            example.write(f"{SKILL}/tests/fixtures/greet/consent.md", "Anything goes.\n")
+
+        report = self.report(prepare)
+        self.assertEqual([], report.failed)
+        self.assertEqual(sorted(samples), sorted(report.skipped))
+        self.assertIn(samples[0], program.text_of(report))
+
+    def test_a_skill_with_a_similar_folder_name_is_still_checked(self):
+        report = self.report(new("skills/load-tests/SKILL.md", "Nothing.\n"))
+        self.assertIn("DEF-008.R1", [f[0] for f in report.failed])
+        self.assertEqual([], report.skipped)
+
+    def test_nothing_to_check_is_not_a_pass(self):
+        def prepare(example):
+            shutil.rmtree(example.root / "skills")
+            shutil.rmtree(example.root / "docs")
+
+        report = self.report(prepare)
+        self.assertEqual([], report.failed)
+        unchecked = {r.id for r, _ in report.unchecked}
+        self.assertLessEqual({"DEF-003.R4", "DEF-003.R9", "DEF-005.R6", "DEF-006.R1", "DEF-008.R4"}, unchecked)
+
+    def test_an_undeclared_effect_leaves_the_shared_texts_unchecked(self):
+        report = self.report(edit(MAIN_FILE, "  effect: write\n", ""))
+        self.assertEqual(["DEF-006.R1"], [f[0] for f in report.failed])
+        self.assertLessEqual({"DEF-006.R10", "DEF-007.R9"}, {r.id for r, _ in report.unchecked})
+
+    def test_the_advice_in_when_to_differ_leaves_nothing_failing(self):
+        differs = 'state = "deviates"\nreason = "Why."\ndecision = "docs/adr/0001-blue.md"\n'
+
+        def foreign_skill(example):
+            example.write("skills/other/SKILL.md", "---\nname: other\ndescription: Other.\n---\n")
+            exception(differs, "DEF-008")(example)
+            exception(differs + 'rules = ["R1", "R10"]', "DEF-006")(example)
+            exception(differs + 'rules = ["R9"]', "DEF-007")(example)
+
+        def sandbox(example):
+            (example.root / SKILL / "references/consent.md").unlink()
+            example.change(MAIN_FILE, "[consent](references/consent.md) and ", "")
+            exception(differs + 'rules = ["R2", "R10"]', "DEF-006")(example)
+
+        def results_elsewhere(example):
+            (example.root / SKILL / "references/outputs.md").unlink()
+            example.change(MAIN_FILE, " and [outputs](references/outputs.md)", "")
+            exception(differs + 'rules = ["R1", "R3", "R4", "R9"]', "DEF-007")(example)
+
+        for prepare in (foreign_skill, sandbox, results_elsewhere):
+            with self.subTest(case=prepare.__name__):
+                self.assertEqual([], self.report(prepare).failed)
+
+    def test_another_release_branch_is_left_to_a_person(self):
+        def prepare(example):
+            example.git("init", "-q", "-b", "master")
+            example.commit()
+            return program.Request("develop", "master")
+
+        reasons = {r.id: reason for r, reason in self.report(prepare).unchecked}
+        self.assertIn("a person must check", reasons["DEF-004.R5"])
+
+    def test_settings_of_the_checked_repository_start_no_program(self):
+        with tempfile.TemporaryDirectory() as folder:
+            example = Example(Path(folder) / "repo")
+            example.branches()
+            trace = Path(folder) / "trace"
+            example.write("hook.sh", f'#!/bin/sh\ntouch "{trace}"\n')
+            (example.root / "hook.sh").chmod(0o755)
+            example.git("config", "core.fsmonitor", str(example.root / "hook.sh"))
+            program.run(example.root)
+            self.assertFalse(trace.exists())
+
+    def test_exit_codes(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            example = Example(folder)
+            self.assertEqual(0, program.main([str(example.root)]))
+            example.write(".gitignore", "")
+            self.assertEqual(1, program.main([str(example.root)]))
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as stopped:
+                program.main([str(example.root), "--from", "develop"])
+            self.assertEqual(2, stopped.exception.code)
+
+    def test_the_base_template_and_this_repository_follow_the_rules(self):
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copytree(HOME / "templates/base", folder, dirs_exist_ok=True)
+            self.assertEqual([], program.run(folder).failed)
+        failed = program.run(HOME).failed
+        self.assertEqual([], [f for f in failed if f[0] != "DEF-004.R3"])
+
+
+if __name__ == "__main__":
+    unittest.main()

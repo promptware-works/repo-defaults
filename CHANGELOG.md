@@ -1,0 +1,14 @@
+# Changelog
+
+Changes that adopters will notice, newest release first.
+
+## Unreleased
+
+- DEF-001 to DEF-004, the defaults of the base profile that every repository starts with.
+- DEF-005 to DEF-008, the defaults of the promptware profile. They cover host independence, consent, run outputs and
+  skill structure.
+- Texts on consent, outputs and secrets for skills to carry.
+- Templates for the base and promptware profiles, and texts for issues and change requests.
+- A check program in Python, and an action for GitHub that runs it.
+- Guides for new and for existing repositories.
+- A finished sample skill, `meeting-summary`.

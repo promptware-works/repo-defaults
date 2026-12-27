@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# A thin wrapper for GitHub. All checks are in checks/repo_defaults.py, which runs anywhere.
+
+name: repo-defaults
+description: Check a repository against the working rules it has adopted.
+
+inputs:
+  folder:
+    description: The repository to check, relative to the workspace.
+    default: "."
+
+runs:
+  using: composite
+  steps:
+    - name: Check the adopted defaults
+      shell: bash
+      env:
+        FOLDER: ${{ inputs.folder }}
+        PROGRAM: ${{ github.action_path }}/checks/repo_defaults.py
+        SOURCE: ${{ github.event.pull_request.head.ref }}
+        TARGET: ${{ github.event.pull_request.base.ref }}
+        HEAD_COMMIT: ${{ github.event.pull_request.head.sha }}
+        HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+      run: |
+        arguments=("$FOLDER")
+        if [ -n "$TARGET" ]; then
+          arguments+=("--from=$SOURCE" "--into=$TARGET" "--head=$HEAD_COMMIT")
+          if [ "$HEAD_REPOSITORY" != "$GITHUB_REPOSITORY" ]; then arguments+=(--fork); fi
+        fi
+        status=0
+        report="$(python3 "$PROGRAM" "${arguments[@]}" 2>&1)" || status=$?
+        printf '%s\n' "$report"
+        { echo '~~~text'; printf '%s\n' "$report"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$status"

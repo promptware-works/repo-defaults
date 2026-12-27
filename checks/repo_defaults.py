@@ -1,0 +1,758 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Check a repository against the defaults it has adopted.
+
+    python3 checks/repo_defaults.py [FOLDER]
+    python3 checks/repo_defaults.py [FOLDER] --from BRANCH --into BRANCH [--fork] [--head COMMIT]
+
+The program only reads. It uses the Python standard library, and the git command to list files and read branches.
+The rules come from the files in defaults/, so this program holds no list of its own.
+
+Exit code: 0 if no check failed, 1 if one did, 2 if the program could not run.
+"""
+
+import sys
+
+if sys.version_info < (3, 11):
+    print("repo-defaults needs Python 3.11 or newer. This is Python %d.%d." % sys.version_info[:2], file=sys.stderr)
+    sys.exit(2)
+
+import argparse
+import re
+import subprocess
+import tomllib
+from dataclasses import dataclass, field
+from functools import cached_property
+from pathlib import Path
+
+VERSION = "v0.1.0"
+HOME = Path(__file__).resolve().parent.parent
+RECORD = "repo-defaults.toml"
+
+KINDS = {
+    "codeware": ["base"],
+    "promptware": ["base", "promptware"],
+    "hybrid": ["base", "promptware"],
+    "documentation": ["base", "documentation"],
+}
+TRAITS = {"marketplace": {"promptware", "hybrid"}}
+STATES = ("not-applicable", "deferred", "refined", "deviates")
+STATUSES = ("Proposed", "Accepted", "Superseded")
+EFFECTS = ("answer", "write", "act")
+# A checked folder may bring its own git settings. This one could start a program, so it is switched off.
+GIT_SAFE = ("-c", "core.fsmonitor=false", "--no-optional-locks")
+TEST_FOLDERS = {"tests", "fixtures"}
+SECTIONS = ["Goal", "Input", "Steps", "Result", "Limits"]
+
+
+class NotChecked(Exception):
+    """The check could not be made this time. The message says why."""
+
+
+# ---------------------------------------------------------------- reading files
+
+
+def read(path):
+    return path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+
+
+def split_header(text):
+    """Return the lines between the two --- markers, and the text after them."""
+    lines = text.split("\n")
+    if lines[0].strip() != "---":
+        return [], text
+    for number, line in enumerate(lines[1:], 1):
+        if line.strip() == "---":
+            return lines[1:number], "\n".join(lines[number + 1 :])
+    return [], text
+
+
+def plain(value):
+    value = value.strip()
+    if value[:1] in ("'", '"'):
+        end = value.find(value[0], 1)
+        return value[1:end] if end > 0 else value
+    return re.split(r"\s+#", value)[0].strip() if not value.startswith("#") else ""
+
+
+def parse_header(lines):
+    """Read the small part of YAML that these headers use: text, and one level of nesting."""
+    result, key, nested = {}, None, False
+    for line in lines:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        indented = line[0] in " \t"
+        match = re.match(r"\s*([\w.-]+):(?:\s+(.*))?$", line)
+        if not indented and match:
+            key, value = match.group(1), (match.group(2) or "").strip()
+            nested = value == ""
+            result[key] = "" if value in ("|", ">", "|-", ">-", "|+", ">+") else plain(value)
+        elif indented and nested and match:
+            if not isinstance(result[key], dict):
+                result[key] = {}
+            result[key][match.group(1)] = plain(match.group(2) or "")
+        elif indented and key and isinstance(result[key], str):
+            result[key] = (result[key] + " " + line.strip()).strip()
+    return result
+
+
+def one_status(text):
+    """Reduce "Superseded by 0003" or "Accepted (2026-01-05)" to the status, but not a list of choices."""
+    found = [status for status in STATUSES if re.search(rf"\b{status}\b", text)]
+    return found[0] if len(found) == 1 and text.lstrip("* _`").startswith(found[0]) else text.strip()
+
+
+def without_code(text):
+    """Blank out fenced code, and keep the line numbers."""
+    kept, fence = [], None
+    for line in text.split("\n"):
+        mark = re.match(r"\s*(`{3,}|~{3,})", line)
+        if fence:
+            if mark and mark.group(1).startswith(fence):
+                fence = None
+            kept.append("")
+        elif mark:
+            fence = mark.group(1)
+            kept.append("")
+        else:
+            kept.append(line)
+    return "\n".join(kept)
+
+
+def links(text):
+    """Yield (line number, target) for each Markdown link to a file."""
+    for number, line in enumerate(without_code(text).split("\n"), 1):
+        line = re.sub(r"`[^`]*`", "", line)
+        targets = re.findall(r"\]\(\s*<?([^)\s>]+)", line) + re.findall(r"^\s*\[[^\]]+\]:\s*<?([^\s>]+)", line)
+        for target in targets:
+            if not re.match(r"[A-Za-z][\w+.-]+:|//|#", target):
+                yield number, target.split("#")[0].split("?")[0]
+
+
+# ---------------------------------------------------------------- the defaults
+
+
+@dataclass
+class Rule:
+    id: str
+    name: str
+    checked: bool
+    withdrawn: bool
+
+
+@dataclass
+class Default:
+    id: str
+    file: Path
+    header: dict
+    rules: list
+
+
+def load_defaults(folder):
+    found = []
+    for path in sorted(folder.glob("DEF-[0-9]*.md")):
+        header, body = split_header(read(path))
+        header = parse_header(header)
+        rules = [
+            Rule(f"{header.get('id')}.R{number}", name.strip(), mark == "Checked", "withdrawn" in name.lower() + rest.lower())
+            for number, name, mark, rest in re.findall(
+                r"^\*\*R(\d+)\. (.+?)\.?\*\* \*(Checked|Judgement)\.\*(.{0,20})", without_code(body), re.M
+            )
+        ]
+        found.append(Default(header.get("id", ""), path, header, rules))
+    return found
+
+
+# ---------------------------------------------------------------- the repository
+
+
+@dataclass
+class Request:
+    """A change request: which branch goes into which."""
+
+    source: str
+    target: str
+    fork: bool = False
+    head: str = "HEAD"
+
+
+@dataclass
+class Skill:
+    folder: Path
+    header: dict
+    body: str
+    text: str
+
+    @property
+    def metadata(self):
+        value = self.header.get("metadata")
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def effect(self):
+        return self.metadata.get("effect", "")
+
+
+@dataclass
+class Repo:
+    root: Path
+    request: Request = None
+    record: dict = field(default_factory=dict)
+    defaults: list = field(default_factory=list)
+
+    def git(self, *arguments):
+        """Run a reading git command. Return its output, or None if it failed."""
+        try:
+            done = subprocess.run(["git", *GIT_SAFE, "-C", str(self.root), *arguments], capture_output=True, text=True)
+        except FileNotFoundError:
+            return None
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    def show(self, path):
+        try:
+            return path.relative_to(self.root).as_posix()
+        except ValueError:
+            return str(path)
+
+    @cached_property
+    def files(self):
+        top = self.git("rev-parse", "--show-toplevel")
+        listed = None
+        if top and Path(top).resolve() == self.root:
+            listed = self.git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+        if listed is not None:
+            paths = [self.root / name for name in listed.split("\0") if name]
+        else:
+            paths = [p for p in self.root.rglob("*") if ".git" not in p.relative_to(self.root).parts]
+        return sorted({p for p in paths if p.is_file()})
+
+    @cached_property
+    def samples(self):
+        """SKILL.md files that are test material. The report lists them; no check reads them."""
+        named = [p for p in self.files if p.name == "SKILL.md"]
+        return [p for p in named if TEST_FOLDERS & set(p.relative_to(self.root).parts[:-1])]
+
+    @cached_property
+    def skills(self):
+        found = []
+        for path in self.files:
+            if path.name == "SKILL.md" and path not in self.samples:
+                text = read(path)
+                header, body = split_header(text)
+                found.append(Skill(path.parent, parse_header(header), body, text))
+        if not found:
+            raise NotChecked("found no SKILL.md to check")
+        return found
+
+    def files_of(self, skill):
+        samples = [p.parent for p in self.samples]
+        own = [p for p in self.files if p.is_relative_to(skill.folder)]
+        return [p for p in own if not any(p.is_relative_to(folder) for folder in samples)]
+
+    @property
+    def kind(self):
+        return self.record.get("kind")
+
+    @property
+    def collecting(self):
+        return "draft" if self.kind == "documentation" else "develop"
+
+    @property
+    def profiles(self):
+        kind = self.kind if isinstance(self.kind, str) else ""
+        traits = self.record.get("traits", [])
+        return KINDS.get(kind, ["base"]) + [t for t in TRAITS if isinstance(traits, list) and t in traits]
+
+    @cached_property
+    def decisions(self):
+        """Numbered records in adr_dir, each with its header fields and its text."""
+        folder = self.root / str(self.record.get("adr_dir", "docs/adr"))
+        found = []
+        for path in self.files:
+            if path.parent == folder and path.suffix == ".md" and re.search(r"\d", path.stem):
+                text = read(path)
+                header, body = split_header(text)
+                fields = parse_header(header)
+                if isinstance(fields.get("status"), str):
+                    if fields["status"].startswith("Superseded by "):
+                        fields.setdefault("superseded_by", "")
+                        fields["superseded_by"] = fields["superseded_by"] or fields["status"].removeprefix("Superseded by ")
+                    fields["status"] = one_status(fields["status"])
+                if "status" not in fields:
+                    top = re.split(r"^## ", body, maxsplit=1, flags=re.M)[0]
+                    line = re.search(r"^[-*\s]*status\**\s*:\**\s*(.+)$", top, re.M | re.I)
+                    line = line or re.search(r"^## (?:\d+\. )?Status\s*\n+([^#\n].*)$", without_code(body), re.M | re.I)
+                    fields["status"] = one_status(line.group(1)) if line else ""
+                found.append((path, fields, body))
+        if not found:
+            raise NotChecked(f"found no numbered records in {self.show(folder)}; check adr_dir if you have some")
+        return found
+
+    # Branches and releases
+
+    def branch(self, name):
+        for ref in (f"refs/remotes/origin/{name}", f"refs/heads/{name}"):
+            if self.git("rev-parse", "--verify", "--quiet", ref + "^{commit}"):
+                return ref
+        return None
+
+    @cached_property
+    def shallow(self):
+        return self.git("rev-parse", "--is-shallow-repository") != "false"
+
+    @staticmethod
+    def versions(text):
+        pattern = r"^## \[?(v?\d+\.\d+\.\d+[\w.+-]*|\d{4}-\d{2}-\d{2}[\w.-]*)"
+        text = re.sub(r"<!--.*?-->", "", text or "", flags=re.S)
+        return set(re.findall(pattern, without_code(text), re.M))
+
+    def release_request(self):
+        """Return the versions before and after a request into main, or explain why there is nothing to check."""
+        if not self.request:
+            raise NotChecked("needs a change request (--from and --into)")
+        if self.request.target != "main" and not self.branch("main"):
+            raise NotChecked("this program knows only main as the release branch, so a person must check this")
+        if self.request.target != "main":
+            raise NotChecked("applies only to a change request into main")
+        path = self.root / "CHANGELOG.md"
+        after = self.versions(read(path)) if path.is_file() else set()
+        base = self.branch("main")
+        if not base:
+            raise NotChecked("main is not available here; fetch the full history")
+        before = self.versions(self.git("show", f"{base}:CHANGELOG.md"))
+        if not before and not after and not self.git("tag", "--list"):
+            raise NotChecked("starts to apply with the first release (DEF-004.R1)")
+        return base, before, after
+
+
+# ---------------------------------------------------------------- the checks
+#
+# Each check yields (file, problem and fix). A check that yields nothing has passed.
+
+CHECKS = {}
+LIMITS = {}
+
+
+def check(rule, limit=None):
+    def register(function):
+        CHECKS[rule] = function
+        if limit:
+            LIMITS[rule] = limit
+        return function
+
+    return register
+
+
+def exceptions(repo):
+    value = repo.record.get("exceptions", {})
+    return value if isinstance(value, dict) else {}
+
+
+@check("DEF-001.R1")
+def one_record(repo):
+    if not repo.record:
+        yield RECORD, "is missing or empty. Copy it from templates/base/"
+
+
+@check("DEF-001.R2", "the form, not whether the release exists")
+def named_release(repo):
+    source, version = repo.record.get("source"), repo.record.get("version")
+    if not isinstance(source, str) or not re.match(r"(https?|ssh|git|file)://\S+$|[\w.-]+@[\w.-]+:\S+$", source):
+        yield RECORD, "source must be the address of the repo-defaults repository you follow"
+    if not isinstance(version, str) or not re.fullmatch(r"v\d+\.\d+\.\d+(-[\w.]+)?", version):
+        yield RECORD, f"version must name a release such as {VERSION}, not a branch"
+
+
+@check("DEF-001.R4", "the form, not whether the reason is a good one")
+def exception_states(repo):
+    known = {d.id: {r.id.split(".")[1] for r in d.rules} for d in repo.defaults}
+    if "exceptions" in repo.record and not isinstance(repo.record["exceptions"], dict):
+        yield RECORD, "exceptions must be tables such as [exceptions.DEF-004]"
+    for name, entry in exceptions(repo).items():
+        if name not in known:
+            yield RECORD, f"exceptions.{name} is not a default in {VERSION}"
+            continue
+        if not isinstance(entry, dict):
+            yield RECORD, f"exceptions.{name} must be a table with state and reason"
+            continue
+        if entry.get("state") not in STATES:
+            yield RECORD, f"exceptions.{name}: state must be one of {', '.join(STATES)}"
+        if not isinstance(entry.get("reason"), str) or not entry["reason"].strip():
+            yield RECORD, f"exceptions.{name}: add a reason"
+        rules = entry.get("rules", ["R1"])
+        if not isinstance(rules, list) or not rules:
+            yield RECORD, f'exceptions.{name}: rules must be a list such as ["R2"], or be left out'
+        else:
+            for rule in rules:
+                if not isinstance(rule, str) or rule not in known[name]:
+                    yield RECORD, f"exceptions.{name}: there is no rule {rule}"
+
+
+@check("DEF-001.R5", "that the file exists, not that it is a decision record")
+def local_decisions(repo):
+    for name, entry in exceptions(repo).items():
+        if not isinstance(entry, dict) or entry.get("state") not in ("refined", "deviates"):
+            continue
+        path = entry.get("decision")
+        if not isinstance(path, str) or not path:
+            yield RECORD, f"exceptions.{name}: state {entry['state']} needs decision, the path of a local record"
+            continue
+        target = (repo.root / path).resolve()
+        if not target.is_relative_to(repo.root) or not target.is_file():
+            yield RECORD, f"exceptions.{name}: there is no file {path} in this repository"
+
+
+@check("DEF-001.R8")
+def same_version(repo):
+    version = repo.record.get("version")
+    if version != VERSION:
+        yield RECORD, f"names {version}, but this check program is {VERSION}. Update both together"
+
+
+@check("DEF-001.R10", "gaps and repeats, not the comparison with earlier releases")
+def permanent_numbers(repo):
+    own = load_defaults(repo.root / "defaults")
+    if not own:
+        raise NotChecked("concerns the repo-defaults repository itself")
+    seen = set()
+    for default in own:
+        where = repo.show(default.file)
+        if not default.file.name.startswith(f"{default.id}-"):
+            yield where, f"the id {default.id or '(none)'} does not match the file name"
+        if default.id in seen:
+            yield where, f"{default.id} is used twice"
+        seen.add(default.id)
+        numbers = [int(r.id.split(".R")[1]) for r in default.rules]
+        if numbers != list(range(1, len(numbers) + 1)):
+            yield where, f"rules must run R1, R2, R3 without gaps or repeats; found {numbers}. Mark a withdrawn rule"
+
+
+@check("DEF-002.R1")
+def one_kind(repo):
+    if not isinstance(repo.kind, str) or repo.kind not in KINDS:
+        yield RECORD, f"kind must be one of {', '.join(KINDS)}"
+
+
+@check("DEF-002.R4")
+def known_traits(repo):
+    traits = repo.record.get("traits", [])
+    if not isinstance(traits, list):
+        yield RECORD, "traits must be a list, such as []"
+        return
+    for trait in traits:
+        if not isinstance(trait, str) or trait not in TRAITS:
+            yield RECORD, f"unknown trait {trait}. Known: {', '.join(TRAITS)}"
+        elif repo.kind not in TRAITS[trait]:
+            yield RECORD, f"the trait {trait} fits only the kinds {', '.join(sorted(TRAITS[trait]))}"
+
+
+@check("DEF-002.R5", "exceptions that name a profile which does not apply")
+def matching_profiles(repo):
+    for default in repo.defaults:
+        profile = default.header.get("profile")
+        if default.id in exceptions(repo) and profile not in repo.profiles:
+            yield RECORD, f"exceptions.{default.id} has no effect: the {profile} profile does not apply here. Remove it"
+
+
+@check("DEF-003.R4")
+def record_status(repo):
+    for path, fields, _ in repo.decisions:
+        if fields.get("status") not in STATUSES:
+            found = fields.get("status") or "none"
+            yield repo.show(path), f"needs one status of {', '.join(STATUSES)}, in its header or a Status section; found: {found}"
+
+
+@check("DEF-003.R9", "that a replacement is named, not that no record was removed")
+def superseded_records(repo):
+    for path, fields, body in repo.decisions:
+        if fields.get("status") == "Superseded" and not fields.get("superseded_by"):
+            if not re.search(r"superseded by|replaced by|withdrawn", body, re.I):
+                yield repo.show(path), "is Superseded. Name the replacement in superseded_by, or say that it was withdrawn"
+
+
+@check("DEF-004.R2")
+def ways_into_main(repo):
+    repo.release_request()
+    request = repo.request
+    if request.fork:
+        yield request.source, f"comes from a fork. Send it to {repo.collecting} instead of main"
+    elif request.source != repo.collecting and not re.match(r"hotfix/.", request.source):
+        yield request.source, f"may not go into main. Send it to {repo.collecting}, or name an urgent repair hotfix/..."
+
+
+@check("DEF-004.R3", "the name of the branch, not where work started")
+def collecting_branch(repo):
+    wanted, wrong = repo.collecting, "develop" if repo.collecting == "draft" else "draft"
+    if repo.request:
+        if repo.request.target == wrong:
+            yield wrong, f"a {repo.kind} repository collects its work on {wanted}"
+        elif repo.request.fork and repo.request.target not in (wanted, "main"):
+            yield repo.request.target, f"changes from a fork go to {wanted}"
+        return
+    if repo.git("rev-parse", "HEAD") is None:
+        raise NotChecked("this folder is not a git repository with a commit")
+    if repo.branch(wanted):
+        return
+    if repo.shallow or "refs/heads/*" not in (repo.git("config", "--get-all", "remote.origin.fetch") or "refs/heads/*"):
+        raise NotChecked("this copy does not contain all branches")
+    yield wanted, f"this branch does not exist. Create it from main; a {repo.kind} repository collects its work there"
+
+
+@check("DEF-004.R5", "that a version was added, not what its entry says")
+def main_is_released(repo):
+    _, before, after = repo.release_request()
+    if not after - before:
+        yield "CHANGELOG.md", "has no new version. Add a heading such as ## v1.2.0 with the changes users will notice"
+
+
+@check("DEF-004.R9")
+def main_flows_back(repo):
+    base, _, _ = repo.release_request()
+    head = repo.request.head
+    if repo.git("rev-parse", "--verify", "--quiet", head + "^{commit}") is None or repo.shallow:
+        raise NotChecked("the history is not complete here; fetch all of it")
+    if repo.git("merge-base", "--is-ancestor", base, head) is None:
+        yield repo.request.source, "does not contain everything in main. Merge main into it first"
+
+
+FIXED = re.compile(
+    r"(?<![\w.:/~}>-])/(?:Users|home|root|tmp|var|etc|opt|usr|mnt|srv|private|Applications|Library)/[\w.~-]*"
+    r"|(?<![\w/])~/[\w.-]*|\$\{?HOME\b\}?|%USERPROFILE%|(?<![A-Za-z])[A-Za-z]:\\\w+|\bfile:///\S*"
+)
+
+
+@check("DEF-005.R6", "the usual forms of such paths, in folders with a SKILL.md")
+def fixed_locations(repo):
+    for skill in repo.skills:
+        for path in repo.files_of(skill):
+            data = path.read_bytes()
+            if b"\0" in data[:4096]:
+                continue
+            for number, line in enumerate(data.decode("utf-8", "replace").split("\n"), 1):
+                found = None if line.startswith("#!") else FIXED.search(line)
+                if found:
+                    yield f"{repo.show(path)}:{number}", f"contains {found.group()}. Use a path relative to the skill or workspace"
+
+
+@check("DEF-006.R1", "SKILL.md files, not agents or single prompts")
+def declared_effect(repo):
+    for skill in repo.skills:
+        if skill.effect not in EFFECTS:
+            found = skill.effect or "none"
+            yield repo.show(skill.folder / "SKILL.md"), f"metadata.effect must be answer, write or act; found: {found}"
+
+
+def carried(repo, name):
+    wanted = read(HOME / "shared" / name)
+    problems = list(copy_problems(repo, name, wanted))
+    if not problems and any(skill.effect not in EFFECTS for skill in repo.skills):
+        raise NotChecked("a skill does not declare its effect (DEF-006.R1)")
+    return problems
+
+
+def copy_problems(repo, name, wanted):
+    for skill in repo.skills:
+        if skill.effect in ("write", "act"):
+            copies = [p for p in repo.files_of(skill) if p.name == name]
+            if not copies:
+                yield repo.show(skill.folder), f"declares {skill.effect}, so copy shared/{name} into references/"
+            for copy in copies:
+                if read(copy) != wanted:
+                    yield repo.show(copy), f"differs from shared/{name} in {VERSION}. Copy it again, unchanged"
+
+
+@check("DEF-006.R10", "SKILL.md files, not agents or single prompts")
+def carries_consent(repo):
+    yield from carried(repo, "consent.md")
+
+
+@check("DEF-007.R7", "that the line is there, not later lines that undo it")
+def outputs_ignored(repo):
+    path = repo.root / ".gitignore"
+    lines = {line.strip() for line in read(path).split("\n")} if path.is_file() else set()
+    if not lines & {"outputs/", "/outputs/", "outputs", "/outputs", "outputs/*", "/outputs/*", "**/outputs/"}:
+        yield ".gitignore", "add the line outputs/"
+
+
+@check("DEF-007.R9", "SKILL.md files, not agents or single prompts")
+def carries_outputs(repo):
+    yield from carried(repo, "outputs.md")
+
+
+@check("DEF-008.R1", "name and description, not the whole specification")
+def open_format(repo):
+    for skill in repo.skills:
+        where, name = repo.show(skill.folder / "SKILL.md"), skill.header.get("name", "")
+        description = skill.header.get("description", "")
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name) or len(name) > 64:
+            yield where, "name must have 1 to 64 lower-case letters, digits and single hyphens"
+        elif name != skill.folder.name:
+            yield where, f"name is {name}, but the folder is {skill.folder.name}. Make them equal"
+        if not isinstance(description, str) or not 1 <= len(description) <= 1024:
+            yield where, "description must have 1 to 1024 characters"
+
+
+@check("DEF-008.R3")
+def version_in_header(repo):
+    for skill in repo.skills:
+        where = repo.show(skill.folder / "SKILL.md")
+        if not skill.metadata.get("version"):
+            outside = "; it is there, but outside metadata" if skill.header.get("version") else ""
+            yield where, f'add version under metadata, such as "0.1.0"{outside}'
+        if "effect" in skill.header and not skill.effect:
+            yield where, "move effect under metadata"
+
+
+@check("DEF-008.R4")
+def five_sections(repo):
+    for skill in repo.skills:
+        found = [h.strip(" #") for h in re.findall(r"^## (.+)$", without_code(skill.body), re.M)]
+        if found[: len(SECTIONS)] != SECTIONS:
+            wanted = ", ".join(SECTIONS)
+            yield repo.show(skill.folder / "SKILL.md"), f"the first headings must be {wanted}; found: {', '.join(found) or 'none'}"
+
+
+@check("DEF-008.R6", "the place and the link, not the wording")
+def shared_texts_linked(repo):
+    for skill in repo.skills:
+        linked = {(skill.folder / target).resolve() for _, target in links(skill.body)}
+        for name in ("consent.md", "outputs.md", "secrets.md"):
+            for copy in (p for p in repo.files_of(skill) if p.name == name):
+                if copy.parent != skill.folder / "references":
+                    yield repo.show(copy), "belongs in the references/ folder of the skill"
+                elif copy.resolve() not in linked:
+                    yield repo.show(skill.folder / "SKILL.md"), f"add a link to references/{name}, to be read before it is needed"
+
+
+@check("DEF-008.R7", "the length, not the notes on when to read more")
+def short_main_file(repo):
+    for skill in repo.skills:
+        count = len(skill.text.rstrip("\n").split("\n"))
+        if count >= 500:
+            yield repo.show(skill.folder / "SKILL.md"), f"has {count} lines. Keep it under 500 and move detail to references/"
+
+
+@check("DEF-008.R8", "links in Markdown files")
+def links_stay_inside(repo):
+    for skill in repo.skills:
+        for path in repo.files_of(skill):
+            if path.suffix == ".md":
+                for number, target in links(read(path)):
+                    inside = (path.parent / target).resolve().is_relative_to(skill.folder.resolve())
+                    if target.startswith("/") or not inside:
+                        yield f"{repo.show(path)}:{number}", f"links to {target}, outside the skill's folder"
+
+
+# ---------------------------------------------------------------- running and reporting
+
+
+@dataclass
+class Report:
+    kind: str = ""
+    failed: list = field(default_factory=list)  # (rule, file, message)
+    passed: list = field(default_factory=list)
+    excepted: list = field(default_factory=list)  # (rule, state)
+    unchecked: list = field(default_factory=list)  # (rule, reason)
+    judgement: list = field(default_factory=list)
+    skipped: list = field(default_factory=list)  # files that are test material
+
+
+def excepted(repo, rule):
+    """Return the state that sets a rule aside, if the record has a valid one."""
+    if rule.id in ("DEF-001.R1", "DEF-001.R4"):
+        return None  # without these two there is no record of exceptions to rely on
+    name, number = rule.id.split(".")
+    entry = exceptions(repo).get(name)
+    if isinstance(entry, dict) and entry.get("state") in ("not-applicable", "deferred", "deviates"):
+        rules = entry.get("rules")
+        if rules is None or (isinstance(rules, list) and number in rules):
+            return entry["state"]
+    return None
+
+
+def run(root, request=None, defaults=None):
+    repo = Repo(Path(root).resolve(), request, defaults=defaults or load_defaults(HOME / "defaults"))
+    report, path = Report(), repo.root / RECORD
+    if not path.is_file():
+        report.failed.append(("DEF-001.R1", RECORD, "is missing. This repository has adopted nothing yet"))
+        return report
+    try:
+        repo.record = tomllib.loads(read(path))
+    except tomllib.TOMLDecodeError as error:
+        report.failed.append(("DEF-001.R1", RECORD, f"cannot be read: {error}"))
+        return report
+    report.kind = repo.kind
+    if "promptware" in repo.profiles:
+        report.skipped = [repo.show(path) for path in repo.samples]
+    for default in repo.defaults:
+        if default.header.get("status") != "Accepted" or default.header.get("profile") not in repo.profiles:
+            continue
+        for rule in default.rules:
+            if rule.withdrawn:
+                continue
+            state = excepted(repo, rule)
+            if state:
+                report.excepted.append((rule, state))
+            elif not rule.checked:
+                report.judgement.append(rule)
+            elif rule.id not in CHECKS:
+                report.unchecked.append((rule, "this program has no check for it"))
+            else:
+                try:
+                    problems = list(CHECKS[rule.id](repo))
+                except NotChecked as reason:
+                    report.unchecked.append((rule, str(reason)))
+                    continue
+                report.failed += [(rule.id, where, message) for where, message in problems]
+                if not problems:
+                    report.passed.append(rule)
+    return report
+
+
+def text_of(report):
+    lines = [f"repo-defaults {VERSION}" + (f", kind {report.kind}" if report.kind else ""), ""]
+
+    def section(title, entries):
+        if entries:
+            lines.extend([f"{title} ({len(entries)})", *(f"  {entry}" for entry in entries), ""])
+
+    section("FAILED", [f"{rule}  {where}: {message}" for rule, where, message in report.failed])
+    section("Passed", [f"{r.id}  {r.name}" + (f" [only {LIMITS[r.id]}]" if r.id in LIMITS else "") for r in report.passed])
+    section("Set aside by an exception", [f"{r.id}  {r.name}: {state}" for r, state in report.excepted])
+    section("Not checked this time", [f"{r.id}  {r.name}: {reason}" for r, reason in report.unchecked])
+    section("Skipped as test material", report.skipped)
+    section("For a person to judge", [f"{r.id}  {r.name}" for r in report.judgement])
+    if report.failed:
+        lines.append(f"Result: {len(report.failed)} problem(s) to fix, or to record as an exception (DEF-001.R4).")
+    else:
+        lines.append("Result: no check failed. The rules listed above for a person still need one.")
+    return "\n".join(lines)
+
+
+def main(arguments=None):
+    parser = argparse.ArgumentParser(description="Check a repository against the defaults it has adopted.")
+    parser.add_argument("folder", nargs="?", default=".", help="the repository to check (default: this folder)")
+    parser.add_argument("--from", dest="source", default="", help="the branch a change request comes from")
+    parser.add_argument("--into", dest="target", default="", help="the branch it goes into")
+    parser.add_argument("--fork", action="store_true", help="the change request comes from a fork")
+    parser.add_argument("--head", default="", help="the last commit of the change request (default: HEAD)")
+    parser.add_argument("--version", action="version", version=VERSION)
+    options = parser.parse_args(arguments)
+    if bool(options.source) != bool(options.target):
+        parser.error("--from and --into belong together")
+    if not Path(options.folder).is_dir():
+        parser.error(f"{options.folder} is not a folder")
+    request = None
+    if options.source:
+        request = Request(options.source, options.target, options.fork, options.head or "HEAD")
+    try:
+        report = run(options.folder, request)
+    except Exception as error:  # a fault in this program must not look like a failed check
+        print(f"repo-defaults could not finish: {type(error).__name__}: {error}", file=sys.stderr)
+        return 2
+    print(text_of(report))
+    return 1 if report.failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
