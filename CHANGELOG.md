@@ -2,6 +2,11 @@
 
 Changes that adopters will notice, newest release first.
 
+## Unreleased
+
+- DEF-012, the first default of the documentation profile. It covers publishing, private content, sources and what to do
+  after a mistake.
+
 ## v0.1.0 (2026-12-27)
 
 - DEF-001 to DEF-004, the defaults of the base profile that every repository starts with.
