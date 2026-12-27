@@ -131,6 +131,63 @@ def documents(collecting):
     return prepare
 
 
+NOTES, LISTS = "plugins/note-tools", "plugins/list-tools"
+TIDY = f"{NOTES}/skills/tidy-notes/SKILL.md"
+
+
+def skill(name, version="1.0.0", effect="answer"):
+    sections = "".join(f"\n## {title}\n\nText.\n" for title in program.SECTIONS)
+    header = f'name: {name}\ndescription: An example.\nmetadata:\n  version: "{version}"\n  effect: {effect}'
+    return f"---\n{header}\n---\n\n# Example\n{sections}"
+
+
+def shop(example):
+    """Turn the example into a repository with two plugins."""
+    example.add("repo-defaults.toml", 'traits = ["marketplace"]\n')
+    for folder in (NOTES, LISTS):
+        name = folder.split("/")[1]
+        example.add("repo-defaults.toml", f'\n[plugins.{name}]\nfolder = "{folder}"\nversion = "plugin.json"\n')
+        example.write(f"{folder}/plugin.json", f'{{"name": "{name}", "version": "1.0.0"}}\n')
+        example.write(f"{folder}/LICENSE", "Do what you like.\n")
+    example.write(TIDY, skill("tidy-notes"))
+    example.write(f"{NOTES}/skills/find-notes/SKILL.md", skill("find-notes"))
+    example.write(f"{LISTS}/skills/sort-list/SKILL.md", skill("sort-list"))
+
+
+def with_plugins(*changes):
+    """Two plugins, changed before anything is released."""
+    def prepare(example):
+        for change in (shop, *changes):
+            change(example)
+
+    return prepare
+
+
+def update(*changes, before=()):
+    """Two released plugins, changed on the way to the next release."""
+    def prepare(example):
+        with_plugins(*before)(example)
+        example.branches()
+        for change in changes:
+            change(example)
+        example.release()
+        return program.Request("develop", "main")
+
+    return prepare
+
+
+def plugin_version(new_version, old="1.0.0"):
+    return edit(f"{NOTES}/plugin.json", f'"version": "{old}"', f'"version": "{new_version}"')
+
+
+def tidy(version, effect="answer"):
+    return new(TIDY, skill("tidy-notes", version, effect) + "\nNew.\n")
+
+
+def without(name):
+    return lambda example: shutil.rmtree(example.root / name)
+
+
 def own_defaults(*rules):
     text = "---\nid: DEF-001\n---\n" + "".join(f"\n**{rule}. Name.** *Checked.* Text.\n" for rule in rules)
     return new("defaults/DEF-001-first.md", text)
@@ -222,6 +279,60 @@ EXAMPLES = {
     "DEF-004.R9": ([request("develop", "main"), request("develop", "main", then=main_flows_back)], [
         request("develop", "main", then=main_moves_on),
     ]),
+    "DEF-009.R2": ([
+        update(plugin_version("1.1.0"), tidy("1.1.0")),
+        update(plugin_version("2.0.0"), tidy("2.0.0", "act")),
+        update(plugin_version("2.0.0"), tidy("0.5.0", "act"), before=[tidy("0.4.0")]),
+    ], [
+        update(plugin_version("2.0.0"), tidy("1.1.0", "write")),
+        update(plugin_version("2.0.0"), tidy("0.4.1", "act"), before=[tidy("0.4.0")]),
+    ]),
+    "DEF-009.R4": ([
+        update(),
+        update(plugin_version("1.0.1"), tidy("1.0.1")),
+        update(plugin_version("1.0.1"), new(f"{NOTES}/README.md", "# Notes\n")),
+        lambda e: update(lambda x: (x.root / NOTES).rename(x.root / "plugins/notes") and None,
+                         edit("repo-defaults.toml", NOTES, "plugins/notes"))(e),
+    ], [
+        update(new(f"{NOTES}/README.md", "# Notes\n")),
+        update(plugin_version("0.9.0")),
+        update(plugin_version("1.0.0-beta.1")),
+        update(plugin_version("1.0.1"), tidy("1.0.0")),
+        update(plugin_version("1.1.0"), tidy("new")),
+    ]),
+    "DEF-009.R5": ([
+        update(plugin_version("1.1.0"), tidy("1.0.1")),
+        update(plugin_version("2.0.0"), without(f"{NOTES}/skills/find-notes")),
+        update(plugin_version("1.1.0"), new(f"{NOTES}/skills/join-notes/SKILL.md", skill("join-notes", "0.1.0"))),
+        update(plugin_version("0.5.0", "0.4.0"), tidy("2.0.0"), before=[plugin_version("0.4.0")]),
+        update(plugin_version("1.0.1"), tidy("1.0.0"), before=[tidy("0.9.0")]),
+    ], [
+        update(plugin_version("1.0.1"), tidy("1.1.0")),
+        update(plugin_version("1.1.0"), tidy("2.0.0")),
+        update(plugin_version("1.1.0"), tidy("0.5.0", "act"), before=[tidy("0.4.0")]),
+        update(plugin_version("1.1.0"), without(f"{NOTES}/skills/find-notes")),
+        update(plugin_version("1.0.1"), new(f"{NOTES}/skills/join-notes/SKILL.md", skill("join-notes"))),
+    ]),
+    "DEF-009.R8": ([
+        with_plugins(),
+        with_plugins(edit("repo-defaults.toml", "plugin.json", "plugin.toml"),
+                     new(f"{NOTES}/plugin.toml", 'version = "1.0.0"\n')),
+    ], [
+        more("repo-defaults.toml", 'traits = ["marketplace"]\n'),
+        with_plugins(edit("repo-defaults.toml", f'folder = "{NOTES}"\n', "")),
+        with_plugins(edit("repo-defaults.toml", NOTES, "plugins/none")),
+        with_plugins(edit("repo-defaults.toml", NOTES, "..")),
+        with_plugins(edit("repo-defaults.toml", "plugin.json", "../list-tools/plugin.json")),
+        with_plugins(plugin_version("first")),
+        with_plugins(new(f"{NOTES}/plugin.json", "version 1.0.0\n")),
+    ]),
+    "DEF-010.R1": ([with_plugins()], [with_plugins(lambda e: (e.root / NOTES / "LICENSE").unlink())]),
+    "DEF-010.R3": ([with_plugins(), with_plugins(new("tests/note-tools/README.md", "# Tests\n"))], [
+        with_plugins(new(f"{NOTES}/tests/README.md", "# Tests\n")),
+        with_plugins(new(f"{NOTES}/outputs/run.md", "# Run\n")),
+        with_plugins(new(f"{NOTES}/README.md", "See [style](../../common/style.md).\n")),
+    ]),
+    "DEF-011.R3": ([with_plugins()], [with_plugins(plugin_version("1.1.0-beta.1"))]),
     "DEF-005.R6": ([
         nothing,
         more(MAIN_FILE, "\nSee https://example.org/home/page and /summary, or `docs/usr/guide.md`.\n"),
@@ -284,7 +395,16 @@ class Checks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             example = Example(folder)
             prepared = prepare(example)
-            return program.run(example.root, prepared if isinstance(prepared, program.Request) else None)
+            return program.run(example.root, prepared if isinstance(prepared, program.Request) else None, self.defaults())
+
+    @staticmethod
+    def defaults():
+        """The defaults as if all proposals were accepted, so that their checks are tested before that."""
+        found = program.load_defaults(HOME / "defaults")
+        for default in found:
+            if default.header["status"] == "Proposed":
+                default.header["status"] = "Accepted"
+        return found
 
     def test_every_checked_rule_has_both_examples(self):
         checked = {r.id for d in program.load_defaults(HOME / "defaults") for r in d.rules if r.checked}
@@ -333,9 +453,37 @@ class Checks(unittest.TestCase):
             with self.subTest(state=state):
                 self.assertIn("DEF-007.R7", [f[0] for f in self.report(prepare).failed])
 
-    def test_other_kinds_do_not_get_the_promptware_rules(self):
-        report = self.report(documents("draft"))
-        self.assertFalse([r.id for r in report.passed + report.judgement if r.id >= "DEF-005"])
+    def test_each_kind_gets_only_the_rules_of_its_profiles(self):
+        def applied(prepare):
+            report = self.report(prepare)
+            return {r.id.split(".")[0] for r in report.passed + report.judgement}
+
+        promptware = {"DEF-005", "DEF-006", "DEF-007", "DEF-008"}
+        documentation, marketplace = {"DEF-012"}, {"DEF-009", "DEF-010", "DEF-011"}
+        for_documents, for_skills, for_plugins = applied(documents("draft")), applied(nothing), applied(with_plugins())
+        self.assertFalse(marketplace & (for_documents | for_skills))
+        self.assertLessEqual(promptware | marketplace, for_plugins)
+        self.assertFalse(promptware & for_documents)
+        self.assertLessEqual(documentation, for_documents)
+        self.assertFalse(documentation & for_skills)
+        self.assertLessEqual(promptware, for_skills)
+
+    def test_a_good_repository_with_plugins_has_no_failures(self):
+        good = update(plugin_version("1.1.0"), tidy("1.1.0"))
+        for prepare in (with_plugins(), good):
+            self.assertEqual([], self.report(prepare).failed)
+        self.assertLessEqual({"DEF-009.R2", "DEF-009.R4", "DEF-009.R5"}, {r.id for r in self.report(good).passed})
+
+    def test_the_first_list_of_plugins_has_nothing_to_compare_with(self):
+        def prepare(example):
+            example.branches()
+            shop(example)
+            example.release()
+            return program.Request("develop", "main")
+
+        report = self.report(prepare)
+        self.assertEqual([], report.failed)
+        self.assertLessEqual({"DEF-009.R2", "DEF-009.R4", "DEF-009.R5"}, {r.id for r, _ in report.unchecked})
 
     def test_before_the_first_release_main_is_free(self):
         def prepare(example):
@@ -429,8 +577,12 @@ class Checks(unittest.TestCase):
             trace = Path(folder) / "trace"
             example.write("hook.sh", f'#!/bin/sh\ntouch "{trace}"\n')
             (example.root / "hook.sh").chmod(0o755)
+            example.write(".gitattributes", "*.md diff=hook\n")
+            example.commit()
+            example.git("update-ref", "refs/heads/main", "HEAD")
             example.git("config", "core.fsmonitor", str(example.root / "hook.sh"))
-            program.run(example.root)
+            example.git("config", "diff.hook.textconv", str(example.root / "hook.sh"))
+            program.run(example.root, program.Request("develop", "main"))
             self.assertFalse(trace.exists())
 
     def test_exit_codes(self):

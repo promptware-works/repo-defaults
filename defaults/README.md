@@ -21,7 +21,19 @@ is itself the first one.
 | [DEF-007](DEF-007-run-outputs.md) | Where do results go, and how can they be traced? | Accepted |
 | [DEF-008](DEF-008-skill-structure.md) | What does every skill file contain? | Accepted |
 
-The marketplace and documentation profiles have no defaults yet.
+## Documentation: text and media for people
+
+| Default | Question | Status |
+| --- | --- | --- |
+| [DEF-012](DEF-012-documents.md) | How are documents drafted, published and kept safe? | Accepted |
+
+## Marketplace: plugins that others install
+
+| Default | Question | Status |
+| --- | --- | --- |
+| [DEF-009](DEF-009-plugin-versions.md) | What do major, minor and patch mean for prompts? | Accepted |
+| [DEF-010](DEF-010-self-contained-packages.md) | What must travel with a plugin? | Accepted |
+| [DEF-011](DEF-011-source-and-channels.md) | Which copy is right, and how is a plugin withdrawn? | Accepted |
 
 ## Reading a default
 

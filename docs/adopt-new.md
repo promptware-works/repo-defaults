@@ -1,7 +1,6 @@
 # Start a new repository with the defaults
 
-This takes about half an hour. At the end, your repository names the rules it follows, has a place for decisions, and
-can be checked.
+At the end, your repository names the rules it follows, has a place for decisions, and can be checked.
 
 For a repository that already has content and habits, read [adopt-existing](adopt-existing.md) instead.
 
@@ -23,7 +22,7 @@ If you hesitate, [DEF-002](../defaults/DEF-002-kinds-and-profiles.md) has the de
 Put a copy next to your repository, not inside it:
 
 ```sh
-git clone --depth 1 --branch v0.1.0 https://github.com/promptware-works/repo-defaults ../repo-defaults
+git clone --depth 1 --branch v0.2.0 https://github.com/promptware-works/repo-defaults ../repo-defaults
 ```
 
 If your organisation keeps its own copy, use that address here and in step 3.
@@ -42,7 +41,8 @@ Then edit them:
 - **`CONTRIBUTING.md`**: replace everything in `<angle brackets>`. Name at least one maintainer.
 - **`CHANGELOG.md`**: leave it as it is until the first release.
 
-Add a `README.md` and a licence. The templates do not include them, because they depend on your project.
+Add a `README.md` and a licence. The templates do not include them, because they depend on your project. In a
+`documentation` repository, the README also says that a page without a mark is in force (DEF-012.R3).
 
 Texts for issues and change requests are in `templates/host/`. The [templates guide](../templates/README.md) says where
 your hosting service expects them.
@@ -70,12 +70,28 @@ finished skill.
 
 In a `hybrid` repository, say in the README which folders are the prompt part.
 
+### If others install plugins from the repository
+
+Set `traits = ["marketplace"]` in `repo-defaults.toml`, and list each plugin with its folder and the file that holds its
+version:
+
+```toml
+[plugins.note-tools]
+folder  = "plugins/note-tools"
+version = "plugin.json"
+```
+
+Put everything a plugin needs into its folder, including a licence. Keep its tests outside.
+[DEF-009](../defaults/DEF-009-plugin-versions.md), [DEF-010](../defaults/DEF-010-self-contained-packages.md) and
+[DEF-011](../defaults/DEF-011-source-and-channels.md) say how versions rise, what belongs inside, and how a plugin is
+offered and withdrawn.
+
 ## 5. Create the branches
 
 ```sh
 git init -b main        # skip this if the repository exists
 git add -A
-git commit -m "Adopt repo-defaults v0.1.0"
+git commit -m "Adopt repo-defaults v0.2.0"
 git switch -c develop   # or draft, see step 1
 ```
 
@@ -135,7 +151,7 @@ jobs:
       - uses: actions/checkout@<commit>
         with:
           fetch-depth: 0        # the branch rules need the full history
-      - uses: promptware-works/repo-defaults@<commit>   # v0.1.0
+      - uses: promptware-works/repo-defaults@<commit>   # v0.2.0
 ```
 
 Replace each `<commit>` with the full commit number of the release you use. A tag can be moved to other code; a commit
