@@ -2,7 +2,9 @@
 
 Changes that adopters will notice, newest release first.
 
-## Unreleased
+## v0.2.0 (2026-12-27)
+
+New defaults apply as soon as you update. No existing rule has changed.
 
 - DEF-012, the first default of the documentation profile. It covers publishing, private content, sources and what to do
   after a mistake. A `documentation` repository takes it on when it updates.
@@ -11,6 +13,7 @@ Changes that adopters will notice, newest release first.
   when it updates, and lists its plugins in `repo-defaults.toml`.
 - The templates guide names the current place for issue templates on GitHub, `.github/ISSUE_TEMPLATE/`.
 - The report says that a missing effect is reported under DEF-006.R1, not under DEF-008.R3.
+- The texts in `shared/` name the new release. Copy them again when you update; their content is the same.
 
 ## v0.1.0 (2026-12-27)
 

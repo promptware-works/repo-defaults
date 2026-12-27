@@ -1,4 +1,4 @@
-<!-- Source: repo-defaults, shared/consent.md, v0.1.0. Copy unchanged. -->
+<!-- Source: repo-defaults, shared/consent.md, v0.2.0. Copy unchanged. -->
 
 # Consent
 
