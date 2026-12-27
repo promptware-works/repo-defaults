@@ -23,5 +23,6 @@ adr_dir = "docs/adr"        # where this repository keeps its own decisions
 # [exceptions.DEF-NNN]
 # state    = "deferred"     # not-applicable | deferred | refined | deviates
 # rules    = ["R1"]         # optional; without it, the exception covers the whole default
+# paths    = ["skills/old"] # optional; only these files or folders, so that new ones are still checked
 # reason   = "Why, and for deferred also what ends the delay."
 # decision = "docs/adr/0001-example.md"   # required for refined and deviates

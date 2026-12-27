@@ -62,7 +62,8 @@ Take the list from top to bottom, and ask in this order:
 [exceptions.DEF-008]
 state  = "deferred"
 rules  = ["R4", "R6"]
-reason = "Twelve older skills. Each one is rearranged when it is next edited."
+paths  = ["skills/book-room", "skills/find-room"]
+reason = "Older skills. Each one is rearranged when it is next edited."
 
 [exceptions.DEF-004]
 state    = "deviates"
@@ -73,6 +74,13 @@ decision = "docs/adr/0009-work-from-main.md"
 
 Name the rules whenever you can. Without `rules`, the exception sets aside the whole default, including the parts you
 already follow.
+
+For existing skills, also name `paths`. The exception then ends with them, and every new skill is checked from the
+start. Name each skill, not the folder above them. This command prints the list:
+
+```sh
+git ls-files '*SKILL.md' | sed 's|\(.*\)/SKILL.md|  "\1",|'
+```
 
 For the decision record, use [the template](../templates/base/docs/adr/TEMPLATE.md) or your own format. Your older
 records can stay as they are, if each shows one of the statuses `Proposed`, `Accepted` or `Superseded`.
@@ -93,7 +101,8 @@ something that cannot be undone. If you hesitate between two, take the higher on
 | Everyone works from `main` | `deviates` for DEF-004.R2, R3 and R9; add R5 if not every change gets a version of its own |
 | No changelog yet | start one with the next release; the past does not have to be rebuilt |
 | Decision records use other statuses | `deviates` for DEF-003.R4, with a table that maps your terms to the three |
-| Many skills in different forms | fix consent first (DEF-006), and defer the structure (DEF-008) |
+| Many skills in different forms | fix consent first (DEF-006), and defer the structure (DEF-008) for the `paths` of these skills |
+| Your organisation has one security policy for all repositories | write one sentence in `SECURITY.md` that points there; the check does not go online |
 | Your own tools read `version` at the top of the skill header | keep it there, and add it under `metadata` as well |
 | Results of skill runs are already in Git | ignore `outputs/` from now on, and decide separately about the old ones |
 
