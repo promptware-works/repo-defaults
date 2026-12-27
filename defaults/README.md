@@ -21,7 +21,13 @@ is itself the first one.
 | [DEF-007](DEF-007-run-outputs.md) | Where do results go, and how can they be traced? | Accepted |
 | [DEF-008](DEF-008-skill-structure.md) | What does every skill file contain? | Accepted |
 
-The marketplace and documentation profiles have no defaults yet.
+## Documentation: text and media for people
+
+| Default | Question | Status |
+| --- | --- | --- |
+| [DEF-012](DEF-012-documents.md) | How are documents drafted, published and kept safe? | Accepted |
+
+The marketplace profile has no defaults yet. The numbers DEF-009 to DEF-011 are kept free for it.
 
 ## Reading a default
 

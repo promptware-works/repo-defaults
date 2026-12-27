@@ -42,7 +42,12 @@ Then copy the shared texts the skill needs from [shared/](../shared/) into its `
 
 | Service | `issue.md` becomes | `change-request.md` becomes |
 | --- | --- | --- |
-| GitHub | `.github/ISSUE_TEMPLATE.md` | `.github/pull_request_template.md` |
+| GitHub | `.github/ISSUE_TEMPLATE/issue.md` | `.github/pull_request_template.md` |
 | GitLab | `.gitlab/issue_templates/Default.md` | `.gitlab/merge_request_templates/Default.md` |
+
+On GitHub, begin `issue.md` with a header that has `name` and `about`. The places are described by GitHub for
+[issues](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/about-issue-and-pull-request-templates)
+and [pull requests](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/creating-a-pull-request-template-for-your-repository),
+and by [GitLab](https://docs.gitlab.com/user/project/description_templates/) for both (read on 2026-12-27).
 
 On any other service, look up its location for templates, or paste the text by hand.

@@ -1,7 +1,7 @@
 # Add the defaults to an existing repository
 
 You do not have to meet every rule on the first day. Adopt now, write down honestly what is still open, and close the
-gaps one at a time. The first round takes an hour or two, and most of it is deciding, not typing.
+gaps one at a time. Most of the first round is deciding, not typing.
 
 ## 1. Look before you change anything
 
