@@ -40,6 +40,8 @@ Then edit them:
 - **`repo-defaults.toml`**: set `kind`. Change `source` if you use your own copy.
 - **`CONTRIBUTING.md`**: replace everything in `<angle brackets>`. Name at least one maintainer.
 - **`CHANGELOG.md`**: leave it as it is until the first release.
+- **`SECURITY.md`**: say how a problem is reported privately, and which releases are repaired.
+- **`AGENTS.md`**: fill in the collecting branch and what an AI agent has to run before it hands over.
 
 Add a `README.md` and a licence. The templates do not include them, because they depend on your project. In a
 `documentation` repository, the README also says that a page without a mark is in force (DEF-012.R3).
@@ -95,8 +97,10 @@ git commit -m "Adopt repo-defaults v0.2.0"
 git switch -c develop   # or draft, see step 1
 ```
 
-After pushing both branches, open the settings of your hosting service. Keep `main` as the default branch, and allow
-changes to both branches only through change requests.
+After pushing both branches, open the settings of your hosting service:
+
+- Keep `main` as the default branch, and allow changes to both branches only through change requests.
+- Switch on the search for secrets and private reports of weaknesses, if the service offers them (DEF-013).
 
 ## 6. Run the check
 

@@ -43,8 +43,10 @@ an agent's behaviour, or something to read? The answer is the kind. The number o
 handbook with a skill that helps its own authors is still `documentation`. Once people elsewhere install that
 skill, it has become a product and belongs in a repository of its own.
 
-**R4. Traits add to a kind.** *Checked.* `traits` lists special properties that bring in further defaults. One
-trait exists so far: `marketplace`, for a `promptware` or `hybrid` repository from which others install plugins.
+**R4. Traits add to a kind.** *Checked.* `traits` lists special properties that bring in further defaults:
+
+- `marketplace`, for a `promptware` or `hybrid` repository from which others install plugins
+- `wiki`, for a `documentation` repository whose pages are kept by a language model
 
 **R5. Kind and traits select the profiles.** *Checked.*
 
@@ -54,6 +56,7 @@ trait exists so far: `marketplace`, for a `promptware` or `hybrid` repository fr
 | promptware | `promptware`; `hybrid`, for its prompt part |
 | marketplace | the trait `marketplace` |
 | documentation | `documentation` |
+| wiki | the trait `wiki` |
 
 Each default names its profile in its header. Supporting content (R3) does not bring in a profile, although its
 authors are free to follow one.
@@ -103,3 +106,7 @@ There is no reason to deviate from R1. Without a kind, no one can tell which def
 - [DEF-001](DEF-001-adoption-and-exceptions.md): the file that holds `kind` and `traits`
 - [APR-000](https://github.com/promptware-works/promptarch/blob/main/principles/APR-000-promptware.md): promptware
   and codeware
+
+## Amendments
+
+- 2026-12-27: R4 and R5 add the trait `wiki` and its profile. Nothing changes for repositories without it.
