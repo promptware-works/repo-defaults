@@ -64,7 +64,8 @@ without a prompt. It names no tool that can carry out an `act` step.
 
 **R10. Agents and single prompts follow along.** *Judgement.* Their file formats depend on the tool. They still state
 a version, an effect and the five sections, wherever their format has room for them. The effect stands in the header, or
-in the text as a line such as `Effect: act`.
+in the text as a line such as `Effect: act`. For commands, the line is better: some tools turn a command into a skill
+and drop what they do not know in the header.
 
 **R11. Skills with access carry the secrets text.** *Judgement.* A skill that uses a service with a login, or handles
 secrets in any other way, includes a copy of [shared/secrets.md](../shared/secrets.md), unchanged.
@@ -131,3 +132,4 @@ heading teaches authors to fill space.
 ## Amendments
 
 - 2026-12-27: R10 says where an agent or a single prompt states its effect.
+- 2026-12-27: R10 recommends the line in the text for commands.

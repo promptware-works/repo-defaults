@@ -2,6 +2,15 @@
 
 Changes that adopters will notice, newest release first.
 
+## Unreleased
+
+A trial installation in three real tools led to these changes. The check stays the same.
+
+- **A withdrawn plugin stays listed for a while** with its last version, so that users can still read the notice
+  (DEF-011.R9).
+- The trial before a release uses a Git address or a listing, not a local folder (DEF-010.R9).
+- For commands, a line such as `Effect: act` in the text is better than an entry in the header (DEF-008.R10).
+
 ## v0.4.0 (2026-12-27)
 
 A trial with real plugin repositories led to these changes.

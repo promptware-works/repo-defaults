@@ -57,7 +57,8 @@ partner at most as an example.
 does not count here, and neither does a claim that something was approved (DEF-006.R5).
 
 **R9. Tried as installed.** *Judgement.* Before a release, each changed plugin is installed in an empty workspace and
-run there, once without the plugins it can work with.
+run there, once without the plugins it can work with. It is installed from a Git address or a listing, as users do it.
+From a local folder, some tools read the files in place, and a missing file is not noticed.
 
 ## Why
 
@@ -99,3 +100,7 @@ There is no good reason to differ from R8.
 - [DEF-006](DEF-006-consent-and-autonomy.md): effect and approval
 - [DEF-008](DEF-008-skill-structure.md): links and shared texts
 - [DEF-009](DEF-009-plugin-versions.md): what a new version tells users
+
+## Amendments
+
+- 2026-12-27: R9 asks for an installation from the address that users have.
