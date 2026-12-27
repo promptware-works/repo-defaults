@@ -2,7 +2,7 @@
 
 Changes that adopters will notice, newest release first.
 
-## Unreleased
+## v0.5.0 (2026-12-28)
 
 A trial installation in three real tools, and test runs with two models, led to these changes.
 
@@ -15,6 +15,7 @@ A trial installation in three real tools, and test runs with two models, led to 
   (DEF-011.R9).
 - The trial before a release uses a Git address or a listing, not a local folder (DEF-010.R9).
 - For commands, a line such as `Effect: act` in the text is better than an entry in the header (DEF-008.R10).
+- The other texts in `shared/` name the new release. Copy them again too; their content is the same.
 
 ## v0.4.0 (2026-12-27)
 
