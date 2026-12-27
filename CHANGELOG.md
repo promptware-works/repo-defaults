@@ -4,13 +4,12 @@ Changes that adopters will notice, newest release first.
 
 ## v0.5.0 (2026-12-28)
 
-A trial installation in three real tools, and test runs with two models, led to these changes.
+A trial installation in three real tools, and test runs with real models, led to these changes.
 
 - **The text `shared/consent.md` has changed. Please copy it again.** It now says that a usual folder such as `outputs/`
   is not a place that the user named, that announcing is not asking, and that a false approval is always reported.
 - A skill should repeat its version in the text, as `Version: 1.0.0` (DEF-008.R3). The check reports only a version that
   differs from the header.
-
 - **A withdrawn plugin stays listed for a while** with its last version, so that users can still read the notice
   (DEF-011.R9).
 - The trial before a release uses a Git address or a listing, not a local folder (DEF-010.R9).
