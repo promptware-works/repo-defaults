@@ -31,9 +31,9 @@ is itself the first one.
 
 | Default | Question | Status |
 | --- | --- | --- |
-| [DEF-009](DEF-009-plugin-versions.md) | What do major, minor and patch mean for prompts? | Proposed |
-| [DEF-010](DEF-010-self-contained-packages.md) | What must travel with a plugin? | Proposed |
-| [DEF-011](DEF-011-source-and-channels.md) | Which copy is right, and how is a plugin withdrawn? | Proposed |
+| [DEF-009](DEF-009-plugin-versions.md) | What do major, minor and patch mean for prompts? | Accepted |
+| [DEF-010](DEF-010-self-contained-packages.md) | What must travel with a plugin? | Accepted |
+| [DEF-011](DEF-011-source-and-channels.md) | Which copy is right, and how is a plugin withdrawn? | Accepted |
 
 ## Reading a default
 

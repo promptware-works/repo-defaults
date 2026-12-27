@@ -1,10 +1,10 @@
 ---
 id: DEF-011
 title: Source and channels
-status: Proposed
+status: Accepted
 profile: marketplace
 created: 2026-12-27
-accepted:
+accepted: 2026-12-27
 supersedes:
 superseded_by:
 ---

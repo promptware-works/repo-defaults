@@ -3,8 +3,7 @@
 **Working rules for repositories shared by people and AI agents. Adopt them by reference, and say where you
 differ.**
 
-> **Early release.** The base, promptware and documentation profiles are ready to adopt. The marketplace profile is
-> still to come. Before `v1.0.0`, a minor release may change existing rules.
+> **Early release.** All four profiles are ready to adopt. Before `v1.0.0`, a minor release may change existing rules.
 
 Every new repository raises the same questions: where changes start, how they are released, what an AI agent
 may do without asking. This repository offers one considered answer to each. We call these answers *defaults*: each
