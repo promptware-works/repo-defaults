@@ -70,6 +70,22 @@ finished skill.
 
 In a `hybrid` repository, say in the README which folders are the prompt part.
 
+### If others install plugins from the repository
+
+Set `traits = ["marketplace"]` in `repo-defaults.toml`, and list each plugin with its folder and the file that holds its
+version:
+
+```toml
+[plugins.note-tools]
+folder  = "plugins/note-tools"
+version = "plugin.json"
+```
+
+Put everything a plugin needs into its folder, including a licence. Keep its tests outside.
+[DEF-009](../defaults/DEF-009-plugin-versions.md), [DEF-010](../defaults/DEF-010-self-contained-packages.md) and
+[DEF-011](../defaults/DEF-011-source-and-channels.md) say how versions rise, what belongs inside, and how a plugin is
+offered and withdrawn.
+
 ## 5. Create the branches
 
 ```sh

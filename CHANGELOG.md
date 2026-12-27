@@ -6,6 +6,9 @@ Changes that adopters will notice, newest release first.
 
 - DEF-012, the first default of the documentation profile. It covers publishing, private content, sources and what to do
   after a mistake. A `documentation` repository takes it on when it updates.
+- DEF-009 to DEF-011, the defaults of the marketplace profile. They cover the versions of plugins and their skills, what
+  a plugin has to contain, and where it is offered and withdrawn. A repository with the trait `marketplace` takes them on
+  when it updates, and lists its plugins in `repo-defaults.toml`.
 - The templates guide names the current place for issue templates on GitHub, `.github/ISSUE_TEMPLATE/`.
 - The report says that a missing effect is reported under DEF-006.R1, not under DEF-008.R3.
 

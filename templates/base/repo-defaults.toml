@@ -6,6 +6,12 @@ kind    = "codeware"        # codeware | promptware | hybrid | documentation
 traits  = []
 adr_dir = "docs/adr"        # where this repository keeps its own decisions
 
+# Only with the trait "marketplace": list each plugin (DEF-009.R8).
+#
+# [plugins.my-plugin]
+# folder  = "plugins/my-plugin"
+# version = "plugin.json"   # the file in that folder that holds the version
+
 # List only the exceptions. Every other default for this kind applies.
 #
 # [exceptions.DEF-NNN]
