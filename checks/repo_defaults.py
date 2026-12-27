@@ -698,7 +698,7 @@ def open_format(repo):
             yield where, "description must have 1 to 1024 characters"
 
 
-@check("DEF-008.R3")
+@check("DEF-008.R3", "the version, and that effect is under metadata; DEF-006.R1 checks that it is there")
 def version_in_header(repo):
     for skill in repo.skills:
         where = repo.show(skill.folder / "SKILL.md")
