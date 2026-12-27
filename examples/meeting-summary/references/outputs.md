@@ -11,6 +11,8 @@
 
 ## The run record
 
+Note the time when you begin, so that you can enter it later.
+
 Write `run.md` in the run folder. If the user named the place for the results and you took no **act** step, skip the
 file and give the same facts in your reply. If you only answered a question, no record is needed. After an **act** step
 there is always a `run.md`: if the user named another place for the results, create the run folder for the record alone.
