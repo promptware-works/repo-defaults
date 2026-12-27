@@ -2,7 +2,7 @@
 
 Changes that adopters will notice, newest release first.
 
-## Unreleased
+## v0.4.0 (2026-12-27)
 
 A trial with real plugin repositories led to these changes.
 
@@ -15,6 +15,7 @@ A trial with real plugin repositories led to these changes.
 - A GitHub workflow passes DEF-013.R4 if each of its jobs names its own permissions.
 - The message for a missing `SECURITY.md` says what to do if your organisation has one policy for all repositories.
 - The check is much faster in large repositories.
+- The texts in `shared/` name the new release. Copy them again when you update; their content is the same.
 
 ## v0.3.0 (2026-12-27)
 
