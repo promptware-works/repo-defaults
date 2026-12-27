@@ -7,6 +7,7 @@ Changes that adopters will notice, newest release first.
 - DEF-012, the first default of the documentation profile. It covers publishing, private content, sources and what to do
   after a mistake. A `documentation` repository takes it on when it updates.
 - The templates guide names the current place for issue templates on GitHub, `.github/ISSUE_TEMPLATE/`.
+- The report says that a missing effect is reported under DEF-006.R1, not under DEF-008.R3.
 
 ## v0.1.0 (2026-12-27)
 
