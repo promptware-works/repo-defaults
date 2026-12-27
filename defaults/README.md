@@ -27,7 +27,13 @@ is itself the first one.
 | --- | --- | --- |
 | [DEF-012](DEF-012-documents.md) | How are documents drafted, published and kept safe? | Accepted |
 
-The marketplace profile has no defaults yet. The numbers DEF-009 to DEF-011 are kept free for it.
+## Marketplace: plugins that others install
+
+| Default | Question | Status |
+| --- | --- | --- |
+| [DEF-009](DEF-009-plugin-versions.md) | What do major, minor and patch mean for prompts? | Proposed |
+| [DEF-010](DEF-010-self-contained-packages.md) | What must travel with a plugin? | Proposed |
+| [DEF-011](DEF-011-source-and-channels.md) | Which copy is right, and how is a plugin withdrawn? | Proposed |
 
 ## Reading a default
 

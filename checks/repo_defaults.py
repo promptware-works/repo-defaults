@@ -18,6 +18,7 @@ if sys.version_info < (3, 11):
     sys.exit(2)
 
 import argparse
+import json
 import re
 import subprocess
 import tomllib
@@ -42,6 +43,8 @@ EFFECTS = ("answer", "write", "act")
 # A checked folder may bring its own git settings. This one could start a program, so it is switched off.
 GIT_SAFE = ("-c", "core.fsmonitor=false", "--no-optional-locks")
 TEST_FOLDERS = {"tests", "fixtures"}
+SEMVER = re.compile(r"(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?")
+LEVELS = ("no", "patch", "minor", "major")
 SECTIONS = ["Goal", "Input", "Steps", "Result", "Limits"]
 
 
@@ -129,6 +132,41 @@ def links(text):
                 yield number, target.split("#")[0].split("?")[0]
 
 
+# ---------------------------------------------------------------- versions
+
+
+def version_in(name, text):
+    """Return the version in a JSON or TOML file, or None if there is none of the form 1.2.3."""
+    try:
+        data = tomllib.loads(text) if name.endswith(".toml") else json.loads(text)
+    except ValueError:
+        return None
+    value = data.get("version") if isinstance(data, dict) else None
+    return value if isinstance(value, str) and SEMVER.fullmatch(value) else None
+
+
+def order(version):
+    """A key for comparing versions. An addition such as -beta comes before the version without it."""
+    major, minor, patch, addition, _ = SEMVER.fullmatch(version).groups()
+    return int(major), int(minor), int(patch), addition is None
+
+
+def steps(old, new):
+    """Return the lowest and the highest level that this rise can stand for, as numbers for LEVELS.
+
+    They differ before 1.0.0, where the middle number rises for minor and for major changes.
+    """
+    before, after = order(old), order(new)
+    young = before[0] == 0
+    if after <= before:
+        return 0, 0
+    if after[0] > before[0]:
+        return (1 if young else 3), 3
+    if after[1] > before[1]:
+        return 2, (3 if young else 2)
+    return 1, 1
+
+
 # ---------------------------------------------------------------- the defaults
 
 
@@ -194,6 +232,14 @@ class Skill:
 
 
 @dataclass
+class Plugin:
+    name: str
+    folder: str  # both paths are relative to the repository
+    file: str
+    version: str
+
+
+@dataclass
 class Repo:
     root: Path
     request: Request = None
@@ -249,6 +295,16 @@ class Repo:
         own = [p for p in self.files if p.is_relative_to(skill.folder)]
         return [p for p in own if not any(p.is_relative_to(folder) for folder in samples)]
 
+    @cached_property
+    def plugins(self):
+        if list(plugins_listed(self)):
+            raise NotChecked("the record does not list the plugins correctly (DEF-009.R8)")
+        found = []
+        for name, entry in self.record["plugins"].items():
+            file = self.root / entry["folder"] / entry["version"]
+            found.append(Plugin(name, entry["folder"], self.show(file), version_in(file.name, read(file))))
+        return found
+
     @property
     def kind(self):
         return self.record.get("kind")
@@ -290,6 +346,10 @@ class Repo:
 
     # Branches and releases
 
+    def blob(self, commit, path):
+        """Return a file as it is in a commit."""
+        return self.git("cat-file", "blob", f"{commit}:./{path}")
+
     def branch(self, name):
         for ref in (f"refs/remotes/origin/{name}", f"refs/heads/{name}"):
             if self.git("rev-parse", "--verify", "--quiet", ref + "^{commit}"):
@@ -319,10 +379,56 @@ class Repo:
         base = self.branch("main")
         if not base:
             raise NotChecked("main is not available here; fetch the full history")
-        before = self.versions(self.git("show", f"{base}:CHANGELOG.md"))
+        before = self.versions(self.blob(base, "CHANGELOG.md"))
         if not before and not after and not self.git("tag", "--list"):
             raise NotChecked("starts to apply with the first release (DEF-004.R1)")
         return base, before, after
+
+    def tree(self, commit, folder):
+        """Return the identifier of a folder in a commit. It is the same as long as no file in the folder differs."""
+        return self.git("rev-parse", "--verify", "--quiet", f"{commit}:./" + ("" if folder == "." else folder))
+
+    def skills_in(self, commit, folder):
+        """Return the version and the effect of each skill below a folder in a commit."""
+        listed = self.git("--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", commit, "--", folder) or ""
+        found = {}
+        for name in filter(None, listed.split("\0")):
+            path = Path(name)
+            if path.name == "SKILL.md" and not TEST_FOLDERS & set(path.parts):
+                skill = Skill(path.parent, parse_header(split_header(self.blob(commit, name) or "")[0]), "", "")
+                found[path.parent.relative_to(folder).as_posix()] = (
+                    path.parent.as_posix(), skill.metadata.get("version", ""), skill.effect,
+                )
+        return found
+
+    @cached_property
+    def updates(self):
+        """The plugins that a change request into main changes: the plugin, its old version, its old and new skills."""
+        base, _, _ = self.release_request()
+        head = self.request.head
+        if self.git("rev-parse", "--verify", "--quiet", head + "^{commit}") is None:
+            raise NotChecked("the history is not complete here; fetch all of it")
+        try:
+            before = tomllib.loads(self.blob(base, RECORD) or "").get("plugins")
+        except tomllib.TOMLDecodeError:
+            before = None
+        if not isinstance(before, dict) or not before:
+            raise NotChecked("main lists no plugins yet; starts to apply with the next release")
+        found = []
+        for plugin in self.plugins:
+            entry = before.get(plugin.name)
+            if not isinstance(entry, dict) or not all(isinstance(entry.get(key), str) for key in ("folder", "version")):
+                continue  # a new plugin has nothing to compare with
+            old = (Path(entry["folder"]) / entry["version"]).as_posix()
+            version = version_in(old, self.blob(base, old) or "")
+            if version and self.tree(base, entry["folder"]) != self.tree(head, plugin.folder):
+                old_skills, new_skills = self.skills_in(base, entry["folder"]), self.skills_in(head, plugin.folder)
+                same = {
+                    name for name in old_skills.keys() & new_skills.keys()
+                    if self.tree(base, old_skills[name][0]) == self.tree(head, new_skills[name][0])
+                }
+                found.append((plugin, version, old_skills, new_skills, same))
+        return found
 
 
 # ---------------------------------------------------------------- the checks
@@ -641,6 +747,110 @@ def links_stay_inside(repo):
                     inside = (path.parent / target).resolve().is_relative_to(skill.folder.resolve())
                     if target.startswith("/") or not inside:
                         yield f"{repo.show(path)}:{number}", f"links to {target}, outside the skill's folder"
+
+
+def effect_rose(old, new):
+    return old in EFFECTS and new in EFFECTS and EFFECTS.index(new) > EFFECTS.index(old)
+
+
+@check("DEF-009.R2", "that a higher effect is a major change, not the other levels")
+def power_is_major(repo):
+    for _, _, old_skills, new_skills, same in repo.updates:
+        for name in sorted((old_skills.keys() & new_skills.keys()) - same):
+            (_, old, before), (folder, new, after) = old_skills[name], new_skills[name]
+            comparable = SEMVER.fullmatch(old) and SEMVER.fullmatch(new)
+            if effect_rose(before, after) and comparable and steps(old, new)[1] < 3:
+                yield f"{folder}/SKILL.md", f"the effect rises from {before} to {after}, but {old} to {new} is not a major step"
+
+
+@check("DEF-009.R4", "changes since main, in a change request into main")
+def changes_raise_versions(repo):
+    for plugin, version, old_skills, new_skills, same in repo.updates:
+        if order(plugin.version) <= order(version):
+            yield plugin.file, f"{plugin.name} has changed since main, but its version went from {version} to {plugin.version}"
+        for name in sorted((old_skills.keys() & new_skills.keys()) - same):
+            old, (folder, new, _) = old_skills[name][1], new_skills[name]
+            if not SEMVER.fullmatch(new):
+                yield f"{folder}/SKILL.md", f"the version must have three numbers, such as 1.2.0; found: {new or 'none'}"
+            elif SEMVER.fullmatch(old) and order(new) <= order(old):
+                yield f"{folder}/SKILL.md", f"has changed since main, but its version went from {old} to {new}"
+
+
+@check("DEF-009.R5", "the steps of the versions, not whether each level is right")
+def plugin_follows_skills(repo):
+    for plugin, version, old_skills, new_skills, same in repo.updates:
+        needed = [(3, f"{name} was removed or renamed") for name in sorted(old_skills.keys() - new_skills.keys())]
+        needed += [(2, f"{name} was added") for name in sorted(new_skills.keys() - old_skills.keys())]
+        for name in sorted((old_skills.keys() & new_skills.keys()) - same):
+            (_, old, before), (_, new, after) = old_skills[name], new_skills[name]
+            if effect_rose(before, after):
+                needed.append((3, f"{name} has a higher effect"))
+            elif SEMVER.fullmatch(old) and SEMVER.fullmatch(new):
+                needed.append((steps(old, new)[0], f"{name} went from {old} to {new}"))
+        level, reason = max(needed, default=(0, ""), key=lambda entry: entry[0])
+        given = steps(version, plugin.version)[1]
+        if 0 < given < level:  # without any rise, DEF-009.R4 reports it
+            yield plugin.file, f"{version} to {plugin.version} is a {LEVELS[given]} step, but {reason}: {LEVELS[level]}"
+
+
+@check("DEF-009.R8")
+def plugins_listed(repo):
+    listed = repo.record.get("plugins")
+    if not isinstance(listed, dict) or not listed:
+        yield RECORD, "list each plugin in a table such as [plugins.my-plugin], with folder and version"
+        return
+    for name, entry in listed.items():
+        folder, file = (entry.get("folder"), entry.get("version")) if isinstance(entry, dict) else (None, None)
+        if not isinstance(folder, str) or not folder or not isinstance(file, str) or not file:
+            yield RECORD, f"plugins.{name} needs folder, and version with the name of a file in it"
+            continue
+        place = (repo.root / folder).resolve()
+        path = (place / file).resolve()
+        if not place.is_relative_to(repo.root) or not place.is_dir():
+            yield RECORD, f"plugins.{name}: there is no folder {folder} in this repository"
+        elif not path.is_relative_to(place) or not path.is_file():
+            yield RECORD, f"plugins.{name}: there is no file {file} in {folder}"
+        elif not version_in(path.name, read(path)):
+            yield repo.show(path), 'needs an entry version at the top level, such as "1.2.0"'
+
+
+def package(repo, plugin):
+    """Yield each file of a plugin, with its path inside the plugin."""
+    folder = (repo.root / plugin.folder).resolve()
+    for path in repo.files:
+        if path.is_relative_to(folder):
+            yield path, path.relative_to(folder)
+
+
+@check("DEF-010.R1", "that a licence is there")
+def licence_inside(repo):
+    for plugin in repo.plugins:
+        if not any(re.match(r"(licen[cs]e|copying)", inner.name, re.I) for _, inner in package(repo, plugin)):
+            yield plugin.folder, "has no licence. Copy yours into the plugin, as a file named LICENSE"
+
+
+@check("DEF-010.R3", "folders named outputs, tests or fixtures, and links in Markdown files")
+def rest_stays_out(repo):
+    for plugin in repo.plugins:
+        unwanted = set()
+        for path, inner in package(repo, plugin):
+            extra = [part for part in inner.parts[:-1] if part in TEST_FOLDERS | {"outputs"}]
+            if extra:
+                unwanted.add(extra[0])
+            elif path.suffix == ".md":
+                for number, target in links(read(path)):
+                    inside = (path.parent / target).resolve().is_relative_to((repo.root / plugin.folder).resolve())
+                    if target.startswith("/") or not inside:
+                        yield f"{repo.show(path)}:{number}", f"links to {target}, which is not part of the plugin"
+        for name in sorted(unwanted):
+            yield plugin.folder, f"contains a folder {name}. Keep it outside the plugin"
+
+
+@check("DEF-011.R3", "the version, not where a listing takes it from")
+def released_versions(repo):
+    for plugin in repo.plugins:
+        if SEMVER.fullmatch(plugin.version).group(4):
+            yield plugin.file, f"{plugin.version} is an early version. Give a released plugin a version without an addition"
 
 
 # ---------------------------------------------------------------- running and reporting
