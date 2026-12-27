@@ -1,7 +1,6 @@
 # Start a new repository with the defaults
 
-This takes about half an hour. At the end, your repository names the rules it follows, has a place for decisions, and
-can be checked.
+At the end, your repository names the rules it follows, has a place for decisions, and can be checked.
 
 For a repository that already has content and habits, read [adopt-existing](adopt-existing.md) instead.
 
@@ -42,7 +41,8 @@ Then edit them:
 - **`CONTRIBUTING.md`**: replace everything in `<angle brackets>`. Name at least one maintainer.
 - **`CHANGELOG.md`**: leave it as it is until the first release.
 
-Add a `README.md` and a licence. The templates do not include them, because they depend on your project.
+Add a `README.md` and a licence. The templates do not include them, because they depend on your project. In a
+`documentation` repository, the README also says that a page without a mark is in force (DEF-012.R3).
 
 Texts for issues and change requests are in `templates/host/`. The [templates guide](../templates/README.md) says where
 your hosting service expects them.

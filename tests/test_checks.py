@@ -333,9 +333,18 @@ class Checks(unittest.TestCase):
             with self.subTest(state=state):
                 self.assertIn("DEF-007.R7", [f[0] for f in self.report(prepare).failed])
 
-    def test_other_kinds_do_not_get_the_promptware_rules(self):
-        report = self.report(documents("draft"))
-        self.assertFalse([r.id for r in report.passed + report.judgement if r.id >= "DEF-005"])
+    def test_each_kind_gets_only_the_rules_of_its_profiles(self):
+        def applied(prepare):
+            report = self.report(prepare)
+            return {r.id.split(".")[0] for r in report.passed + report.judgement}
+
+        promptware = {"DEF-005", "DEF-006", "DEF-007", "DEF-008"}
+        documentation = {"DEF-012"}
+        for_documents, for_skills = applied(documents("draft")), applied(nothing)
+        self.assertFalse(promptware & for_documents)
+        self.assertLessEqual(documentation, for_documents)
+        self.assertFalse(documentation & for_skills)
+        self.assertLessEqual(promptware, for_skills)
 
     def test_before_the_first_release_main_is_free(self):
         def prepare(example):

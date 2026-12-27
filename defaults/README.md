@@ -25,7 +25,7 @@ is itself the first one.
 
 | Default | Question | Status |
 | --- | --- | --- |
-| [DEF-012](DEF-012-documents.md) | How are documents drafted, published and kept safe? | Proposed |
+| [DEF-012](DEF-012-documents.md) | How are documents drafted, published and kept safe? | Accepted |
 
 The marketplace profile has no defaults yet. The numbers DEF-009 to DEF-011 are kept free for it.
 

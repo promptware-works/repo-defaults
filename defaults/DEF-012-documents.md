@@ -1,10 +1,10 @@
 ---
 id: DEF-012
 title: Documents
-status: Proposed
+status: Accepted
 profile: documentation
 created: 2026-12-27
-accepted:
+accepted: 2026-12-27
 supersedes:
 superseded_by:
 ---

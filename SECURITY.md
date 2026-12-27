@@ -13,6 +13,7 @@ data. An invented example is enough.
 - **The check program or the action** changes a file, runs code from the repository it checks, or reveals a secret.
 - **A shared text** can lead a skill to act without consent, or to expose a secret.
 - **A default or a template** recommends something unsafe.
+- **Private content**, such as a password or someone's personal data, can be seen in this repository or its history.
 
 A check that gives a wrong result is an ordinary bug, unless someone could use it to hide one of the problems above.
 Please open an issue for it.
