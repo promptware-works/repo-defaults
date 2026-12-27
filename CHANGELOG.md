@@ -2,6 +2,17 @@
 
 Changes that adopters will notice, newest release first.
 
+## v0.3.0 (2026-12-27)
+
+New defaults apply as soon as you update. No existing rule has changed for repositories without the new trait.
+
+- DEF-013 on security and DEF-014 on AI contributors, for **every** repository. When you update, you need a `SECURITY.md` and
+  an `AGENTS.md`. The base template has both.
+- DEF-015 on a wiki that a language model keeps, for `documentation` repositories with the new trait `wiki`. DEF-002 is
+  amended to add the trait.
+- For GitHub, the check reads the workflows: their permissions, and whether foreign actions are pinned.
+- The texts in `shared/` name the new release. Copy them again when you update; their content is the same.
+
 ## v0.2.0 (2026-12-27)
 
 New defaults apply as soon as you update. No existing rule has changed.

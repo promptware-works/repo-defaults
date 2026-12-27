@@ -40,6 +40,9 @@ python3 -m unittest discover tests
 The [maintainer](README.md#maintainer) accepts defaults and decisions, and approves releases. An AI agent may draft and
 recommend, but it does not accept.
 
+Whoever opens a change request answers for it, also when an AI agent wrote it. Please read it before you ask others to,
+and say that an agent did the work ([DEF-014](defaults/DEF-014-ai-contributors.md)).
+
 ## Licences
 
 Contributions come under the licence of the files they change. [NOTICE](NOTICE) lists which licence covers what.

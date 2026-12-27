@@ -12,6 +12,8 @@ what is missing.
 | `repo-defaults.toml` | set the source, the release and your kind | DEF-001.R2, DEF-002.R1 |
 | `CONTRIBUTING.md` | fill in the source address, the maintainers and the collecting branch | DEF-003.R5, DEF-004.R3 |
 | `CHANGELOG.md` | add an entry for each release | DEF-004.R5 |
+| `SECURITY.md` | say how to report a problem privately, and which releases are repaired | DEF-013.R3 |
+| `AGENTS.md` | fill in the collecting branch and what to run | DEF-014.R1 |
 | `docs/adr/TEMPLATE.md` | copy it for each decision, with a number in the file name | DEF-003.R4 |
 
 Replace everything in `<angle brackets>`. Then create the collecting branch and, if your hosting service allows it,

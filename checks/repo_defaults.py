@@ -25,8 +25,9 @@ import tomllib
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
+from urllib.parse import unquote
 
-VERSION = "v0.2.0"
+VERSION = "v0.3.0"
 HOME = Path(__file__).resolve().parent.parent
 RECORD = "repo-defaults.toml"
 
@@ -36,7 +37,7 @@ KINDS = {
     "hybrid": ["base", "promptware"],
     "documentation": ["base", "documentation"],
 }
-TRAITS = {"marketplace": {"promptware", "hybrid"}}
+TRAITS = {"marketplace": {"promptware", "hybrid"}, "wiki": {"documentation"}}
 STATES = ("not-applicable", "deferred", "refined", "deviates")
 STATUSES = ("Proposed", "Accepted", "Superseded")
 EFFECTS = ("answer", "write", "act")
@@ -303,6 +304,25 @@ class Repo:
         for name, entry in self.record["plugins"].items():
             file = self.root / entry["folder"] / entry["version"]
             found.append(Plugin(name, entry["folder"], self.show(file), version_in(file.name, read(file))))
+        return found
+
+    @cached_property
+    def wiki(self):
+        """The folder of the sources, and the pages in the folder of the pages."""
+        if list(wiki_folders(self)):
+            raise NotChecked("the record does not name the two folders correctly (DEF-015.R1)")
+        sources, folder = ((self.root / self.record["wiki"][key]).resolve() for key in ("sources", "pages"))
+        pages = [p for p in self.files if p.is_relative_to(folder) and p.suffix == ".md" and p != folder / "index.md"]
+        if not pages:
+            raise NotChecked("found no pages yet")
+        return sources, folder, pages
+
+    @cached_property
+    def workflows(self):
+        folder = self.root / ".github" / "workflows"
+        found = [p for p in self.files if p.parent == folder and p.suffix in (".yml", ".yaml")]
+        if not found:
+            raise NotChecked("found no GitHub workflows; a person must check automation on other services")
         return found
 
     @property
@@ -851,6 +871,109 @@ def released_versions(repo):
     for plugin in repo.plugins:
         if SEMVER.fullmatch(plugin.version).group(4):
             yield plugin.file, f"{plugin.version} is an early version. Give a released plugin a version without an addition"
+
+
+@check("DEF-013.R3", "that the file is there, not what it says")
+def security_policy(repo):
+    places = {(repo.root / folder).resolve() for folder in (".", "docs", ".github")}
+    if not any(p.name.lower() == "security.md" and p.parent in places and read(p).strip() for p in repo.files):
+        yield "SECURITY.md", "is missing or empty. Copy it from templates/base/, and say how to report a problem privately"
+
+
+@check("DEF-013.R4", "the permissions in GitHub workflows, not whether a job needs what it asks for")
+def automation_reads(repo):
+    for path in repo.workflows:
+        lines = [re.sub(r"(^|\s)#.*", "", line).rstrip() for line in read(path).split("\n")]
+        start = next((n for n, line in enumerate(lines) if line.startswith("permissions:")), None)
+        if start is None:
+            yield repo.show(path), "add permissions with contents: read at the top level, above jobs"
+            continue
+        given = [lines[start].removeprefix("permissions:")]
+        for line in lines[start + 1 :]:
+            if line and not line[0].isspace():
+                break
+            given.append(line)
+        if re.search(r"\bwrite(-all)?\b", " ".join(given)):
+            yield f"{repo.show(path)}:{start + 1}", "gives every job permission to write. Move it to the job that needs it"
+        for number, line in enumerate(lines, 1):
+            if re.match(r"\s+permissions:\s*write-all\b", line):
+                yield f"{repo.show(path)}:{number}", "asks for every permission. Name only those that the job needs"
+
+
+def locked_actions(repo):
+    """Read GitHub's lock file. Return the actions that it fixes for each workflow."""
+    path, found, workflow = repo.root / ".github/workflows/actions.lock", {}, None
+    section = ""
+    for line in read(path).split("\n") if path.is_file() else []:
+        if re.match(r"\w", line):
+            section = line.split(":")[0]
+        elif section == "workflows" and (key := re.match(r"\s+['\"]?([^'\"\s]+?)['\"]?\s*:\s*$", line)):
+            workflow = found.setdefault(key.group(1), set())
+        elif section == "workflows" and workflow is not None and (item := re.match(r"\s+-\s+['\"]?([^'\"\s]+)", line)):
+            workflow.add(item.group(1))
+    return found
+
+
+@check("DEF-013.R5", "actions and reusable workflows on GitHub, not container images or installed packages")
+def foreign_code_pinned(repo):
+    locked = locked_actions(repo)
+    own = [p for p in repo.files if p.name in ("action.yml", "action.yaml")]
+    own = [p for p in own if not TEST_FOLDERS & set(p.relative_to(repo.root).parts[:-1])]
+    for path in repo.workflows + own:
+        for number, line in enumerate(read(path).split("\n"), 1):
+            match = re.match(r"\s*(?:-\s+)?['\"]?uses['\"]?\s*:\s*['\"]?([^\s'\"#]+)", line)
+            used = match.group(1) if match else "./"
+            if used.startswith(("./", "$/")) or re.search(r"@([0-9a-f]{40}|[0-9a-f]{64}|sha256:[0-9a-f]{64})$", used):
+                continue
+            called = "/.github/workflows/" in used  # the lock file does not cover reusable workflows
+            if called or used not in locked.get(repo.show(path), set()):
+                yield f"{repo.show(path)}:{number}", f"{used} can change without notice. Name the full commit after the @"
+
+
+@check("DEF-014.R1", "that the file is there, not what it says")
+def agents_instructed(repo):
+    path = repo.root / "AGENTS.md"
+    if not path.is_file() or not read(path).strip():
+        yield "AGENTS.md", "is missing or empty. Copy it from templates/base/ and fill it in"
+
+
+@check("DEF-015.R1")
+def wiki_folders(repo):
+    named = repo.record.get("wiki")
+    if not isinstance(named, dict) or not all(isinstance(named.get(key), str) and named[key] for key in ("sources", "pages")):
+        yield RECORD, "add a table [wiki] with the folders sources and pages"
+        return
+    folders = [(repo.root / named[key]).resolve() for key in ("sources", "pages")]
+    for key, folder in zip(("sources", "pages"), folders):
+        if not folder.is_relative_to(repo.root) or not folder.is_dir():
+            yield RECORD, f"wiki.{key}: there is no folder {named[key]} in this repository"
+    if folders[0].is_relative_to(folders[1]) or folders[1].is_relative_to(folders[0]):
+        yield RECORD, "the folders of the wiki must be apart, and neither may lie inside the other"
+
+
+def linked_files(path):
+    return {(path.parent / unquote(target)).resolve() for _, target in links(read(path))}
+
+
+@check("DEF-015.R3", "that a page links to a source, not that each statement does")
+def pages_name_sources(repo):
+    sources, _, pages = repo.wiki
+    for page in pages:
+        if not any(target.is_relative_to(sources) and target.is_file() for target in linked_files(page)):
+            yield repo.show(page), f"links to no file in {repo.show(sources)}. Name the sources it is written from"
+
+
+@check("DEF-015.R6")
+def index_is_complete(repo):
+    _, folder, pages = repo.wiki
+    index = folder / "index.md"
+    if not index.is_file():
+        yield repo.show(index), "is missing. It links to every page"
+        return
+    linked = linked_files(index)
+    for page in pages:
+        if page.resolve() not in linked:
+            yield repo.show(index), f"does not link to {page.relative_to(folder).as_posix()}"
 
 
 # ---------------------------------------------------------------- running and reporting

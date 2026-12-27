@@ -1,7 +1,7 @@
 # The working rules this repository follows, and where it differs.
 
 source  = "https://github.com/promptware-works/repo-defaults"  # or your own copy
-version = "v0.2.0"          # a release published there, never a branch
+version = "v0.3.0"          # a release published there, never a branch
 kind    = "codeware"        # codeware | promptware | hybrid | documentation
 traits  = []
 adr_dir = "docs/adr"        # where this repository keeps its own decisions
@@ -11,6 +11,12 @@ adr_dir = "docs/adr"        # where this repository keeps its own decisions
 # [plugins.my-plugin]
 # folder  = "plugins/my-plugin"
 # version = "plugin.json"   # the file in that folder that holds the version
+
+# Only with the trait "wiki": the two folders (DEF-015.R1).
+#
+# [wiki]
+# sources = "sources"
+# pages   = "wiki"
 
 # List only the exceptions. Every other default for this kind applies.
 #
