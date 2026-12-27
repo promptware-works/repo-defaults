@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
 
-VERSION = "v0.1.0"
+VERSION = "v0.2.0"
 HOME = Path(__file__).resolve().parent.parent
 RECORD = "repo-defaults.toml"
 
