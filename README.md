@@ -17,7 +17,7 @@ one is a decision record with its reasons and its cost, and it applies unless yo
 
    ```toml
    source  = "https://github.com/promptware-works/repo-defaults"
-   version = "v0.2.0"
+   version = "v0.3.0"
    kind    = "promptware"
    ```
 

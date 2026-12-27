@@ -1,4 +1,4 @@
-<!-- Source: repo-defaults, shared/secrets.md, v0.2.0. Copy unchanged. -->
+<!-- Source: repo-defaults, shared/secrets.md, v0.3.0. Copy unchanged. -->
 
 # Secrets
 
