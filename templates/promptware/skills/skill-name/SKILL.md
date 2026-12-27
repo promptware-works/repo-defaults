@@ -9,6 +9,8 @@ metadata:
 
 # <Skill name>
 
+Version: 0.1.0
+
 <Keep the links whose files this skill carries, and delete the others.>
 Before the first step that writes, acts or uses a secret, read [consent](references/consent.md),
 [outputs](references/outputs.md) and [secrets](references/secrets.md).

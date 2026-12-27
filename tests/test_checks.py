@@ -481,9 +481,15 @@ EXAMPLES = {
         edit(MAIN_FILE, "description: ", "about: "),
         edit(MAIN_FILE, "description: ", "description: " + "long " * 250),
     ]),
-    "DEF-008.R3": ([nothing, edit(MAIN_FILE, "metadata:\n", "version: 0.1.0\nmetadata:\n")], [
-        edit(MAIN_FILE, '  version: "0.1.0"\n', ""),
-        edit(MAIN_FILE, "metadata:\n  version: \"0.1.0\"\n  effect: write\n", "version: 0.1.0\neffect: write\n"),
+    "DEF-008.R3": ([
+        nothing,
+        edit(MAIN_FILE, "metadata:\n", "version: 0.1.1\nmetadata:\n"),
+        edit(MAIN_FILE, "Version: 0.1.1\n\n", ""),
+        more(MAIN_FILE, "\n```\nVersion: 9.0.0\n```\n"),
+    ], [
+        edit(MAIN_FILE, '  version: "0.1.1"\n', ""),
+        edit(MAIN_FILE, "metadata:\n  version: \"0.1.1\"\n  effect: write\n", "version: 0.1.1\neffect: write\n"),
+        edit(MAIN_FILE, "Version: 0.1.1\n", "Version: 0.1.0\n"),
     ]),
     "DEF-008.R4": ([nothing, more(MAIN_FILE, "\n## Notes\n\nMore.\n")], [
         edit(MAIN_FILE, "## Limits", "## Boundaries"),
