@@ -2,6 +2,11 @@
 
 Changes that adopters will notice, newest release first.
 
+## Unreleased
+
+- **The text `shared/consent.md` has changed. Please copy it again.** Before an **act** step, a skill now looks at the
+  target once more after the yes. If something has changed since the plan, it stops and asks again.
+
 ## v0.5.0 (2026-12-28)
 
 A trial installation in three real tools, and test runs with real models, led to these changes.
