@@ -93,9 +93,9 @@ class Example:
         self.git("add", "-A")
         self.git("commit", "-q", "--allow-empty", "-m", "chore: example")
 
-    def branches(self, collecting="develop"):
-        """Release what is there on main, then continue on the collecting branch."""
-        self.git("init", "-q", "-b", "main")
+    def branches(self, collecting="develop", release="main"):
+        """Release what is there on the release branch, then continue on the collecting branch."""
+        self.git("init", "-q", "-b", release)
         self.commit()
         self.git("switch", "-q", "-c", collecting)
 
@@ -134,6 +134,19 @@ def request(source, target, fork=False, release=True, then=None):
         if then:
             then(example)
         return program.Request(source, target, fork)
+
+    return prepare
+
+
+def on_master(*changes):
+    """A repository that releases from master, and names it in the record."""
+    def prepare(example):
+        example.add("repo-defaults.toml", 'release_branch = "master"\n')
+        example.branches(release="master")
+        for change in changes:
+            change(example)
+        example.release()
+        return program.Request("develop", "master")
 
     return prepare
 
@@ -328,9 +341,10 @@ EXAMPLES = {
         new("docs/adr/0002-red.md", "---\nstatus: Superseded\n---\n\nWithdrawn in May.\n"),
         new("docs/adr/0002-red.md", "---\nstatus: Superseded by 0003\n---\n"),
     ], [new("docs/adr/0002-red.md", "---\nstatus: Superseded\nsuperseded_by:\n---\n\n# Use red\n")]),
-    "DEF-004.R2": ([request("develop", "main"), request("hotfix/crash", "main")], [
+    "DEF-004.R2": ([request("develop", "main"), request("hotfix/crash", "main"), on_master()], [
         request("new-export", "main"),
         request("develop", "main", fork=True),
+        lambda e: (on_master()(e), program.Request("new-export", "master"))[1],
     ]),
     "DEF-004.R3": ([
         lambda e: e.branches(), documents("draft"), request("new-export", "develop", fork=True),
@@ -346,6 +360,8 @@ EXAMPLES = {
     ], [
         request("develop", "main", release=False),
         request("develop", "main", release=False, then=more("CHANGELOG.md", "\n<!--\n## v2.0.0\n-->\n")),
+        lambda e: (e.add("repo-defaults.toml", 'release_branch = "master"\n'), e.branches(release="master"),
+                   program.Request("develop", "master"))[2],
     ]),
     "DEF-004.R9": ([request("develop", "main"), request("develop", "main", then=main_flows_back)], [
         request("develop", "main", then=main_moves_on),
@@ -767,14 +783,23 @@ class Checks(unittest.TestCase):
             with self.subTest(case=prepare.__name__):
                 self.assertEqual([], self.report(prepare).failed)
 
-    def test_another_release_branch_is_left_to_a_person(self):
+    def test_master_without_a_name_in_the_record_is_not_checked_and_explained(self):
         def prepare(example):
             example.git("init", "-q", "-b", "master")
             example.commit()
             return program.Request("develop", "master")
 
         reasons = {r.id: reason for r, reason in self.report(prepare).unchecked}
-        self.assertIn("a person must check", reasons["DEF-004.R5"])
+        self.assertIn('release_branch = "master"', reasons["DEF-004.R5"])
+
+    def test_a_named_release_branch_is_checked_like_main(self):
+        report = self.report(on_master())
+        self.assertEqual([], report.failed)
+        self.assertLessEqual({"DEF-004.R2", "DEF-004.R5", "DEF-004.R9"}, {r.id for r in report.passed})
+        broken = self.report(lambda e: (e.add("repo-defaults.toml", "release_branch = 1\n"), e.branches(),
+                                        program.Request("develop", "main"))[2])
+        reasons = {r.id: reason for r, reason in broken.unchecked}
+        self.assertIn("must be the name of a branch", reasons["DEF-004.R5"])
 
     def test_settings_of_the_checked_repository_start_no_program(self):
         with tempfile.TemporaryDirectory() as folder:

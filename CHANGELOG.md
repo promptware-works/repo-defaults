@@ -6,6 +6,9 @@ Changes that adopters will notice, newest release first.
 
 - **The text `shared/consent.md` has changed. Please copy it again.** Before an **act** step, a skill now looks at the
   target once more after the yes. If something has changed since the plan, it stops and asks again.
+- **A release branch called `master` can stay** (DEF-004.R1). Set `release_branch = "master"` in
+  `repo-defaults.toml`, and the check treats it as `main`. Until now this needed an exception, and a person checked
+  DEF-004.R2, R5 and R9. If you recorded that exception, you can remove it.
 - **Work branches are named `type/description`,** such as `feat/export-to-csv`, `hotfix/crash` or
   `release/v1.4.0` (DEF-004.R10). The check reads the name of the branch in each change request. `main` and the
   collecting branch keep their names. This can bring a new finding when you update.

@@ -27,7 +27,9 @@ agent usually guesses, and it tends to guess the default branch.
 ## Rules
 
 **R1. `main` is the released state.** *Judgement.* `main` is the default branch and holds only released content.
-Until the first release there is nothing to protect, so R2, R5 and R9 start to apply with that release.
+A repository whose release branch has another name, usually `master`, may keep it and names it in the record as
+`release_branch`. In every default, `main` then means that branch. Until the first release there is nothing to
+protect, so R2, R5 and R9 start to apply with that release.
 
 **R2. Two ways into `main`.** *Checked.* A change request into `main` comes from the collecting branch, or from a
 branch named `hotfix/...` for an urgent repair. Both must be in the same repository, not in a fork.
@@ -87,6 +89,9 @@ software development.
 **Names that sort themselves.** A type in front groups branches in every list and tells a reviewer what to expect
 before opening the change. Branches use the types of the commits, so there is one list to learn.
 
+**`master` can stay.** Renaming an old release branch breaks links, clones and settings. The rules are not about
+the name.
+
 **Not tied to a hosting service.** The rules need only Git and some form of reviewed change. The check program is
 told which branches a change request connects, so any service, or a person at a terminal, can supply them.
 
@@ -103,8 +108,8 @@ told which branches a change request connects, so any service, or a person at a 
   R9, and work from `main`. Add R5 if not every change gets a version of its own.
 - **Older versions still get repairs.** Record `refined`, and describe the extra branches. They do not lead into
   `main`, so every rule still holds.
-- **The default branch has another name** and many links depend on it. Record `deviates` for R1, and name the
-  branch. The check program knows only `main`, so a person has to check R2, R5 and R9.
+- **The release branch is called `master`,** or another name. No exception is needed: set `release_branch` in the
+  record.
 - **A release tool needs its own branch.** Record `deviates` for R2.
 - **Another tool names the branches,** for example after the issue they belong to. Record `deviates` for R10, and
   give the pattern.
@@ -118,4 +123,5 @@ told which branches a change request connects, so any service, or a person at a 
 
 ## Amendments
 
-- 2026-12-28: R10 adds names for work branches.
+- 2026-12-28: R1 lets a repository keep `master`, or another name, as its release branch. R10 adds names for work
+  branches.

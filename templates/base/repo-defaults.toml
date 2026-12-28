@@ -5,6 +5,7 @@ version = "v0.5.0"          # a release published there, never a branch
 kind    = "codeware"        # codeware | promptware | hybrid | documentation
 traits  = []
 adr_dir = "docs/adr"        # where this repository keeps its own decisions
+# release_branch = "master" # only if your release branch is not called main (DEF-004.R1)
 
 # The addresses that may appear in commits (DEF-016.R6). A * stands for any text. In a public repository, list only
 # addresses meant to be published, such as the private ones of your hosting service; GitHub's are shown. In an
