@@ -6,6 +6,13 @@ Changes that adopters will notice, newest release first.
 
 - **The text `shared/consent.md` has changed. Please copy it again.** Before an **act** step, a skill now looks at the
   target once more after the yes. If something has changed since the plan, it stops and asks again.
+- **Work branches are named `type/description`,** such as `feat/export-to-csv`, `hotfix/crash` or
+  `release/v1.4.0` (DEF-004.R10). The check reads the name of the branch in each change request. `main` and the
+  collecting branch keep their names. This can bring a new finding when you update.
+- **Proposed: DEF-016 on commits,** for every repository. Commit messages follow Conventional Commits, and an agent
+  names its tool and model in a trailer `Assisted-by: TOOL:MODEL`. Once accepted, the check reads the commits of each
+  change request: their first lines, and whether every address matches a list under `[commits]` in
+  `repo-defaults.toml`. The base template has an example list.
 
 ## v0.5.0 (2026-12-28)
 

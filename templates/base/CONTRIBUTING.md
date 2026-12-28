@@ -7,7 +7,8 @@ These instructions apply to people and AI agents alike.
 ## Making a change
 
 1. **Start from an issue** if the change needs explaining. Small fixes do not need one.
-2. **Branch from `<develop or draft>`**, not from `main`. Without write access, work in a fork.
+2. **Branch from `<develop or draft>`**, not from `main`, and name the branch `type/description`, such as
+   `fix/broken-link`. Without write access, work in a fork.
 3. **Open a change request into `<develop or draft>`.** Link the issue, or say in a sentence why the change is
    needed.
 

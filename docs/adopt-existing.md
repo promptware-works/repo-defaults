@@ -33,8 +33,8 @@ cp ../repo-defaults/templates/base/repo-defaults.toml .
 
 If you have no `SECURITY.md` or `AGENTS.md`, copy them from the same folder and fill them in.
 
-Set `kind`. If your decision records are somewhere else, set `adr_dir` to that folder. Leave the exceptions empty for
-now.
+Set `kind`. If your decision records are somewhere else, set `adr_dir` to that folder. Under `[commits]`, list the
+addresses that may appear in new commits. Leave the exceptions empty for now.
 
 For skills, also add the line `outputs/` to `.gitignore`.
 

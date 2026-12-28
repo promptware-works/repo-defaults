@@ -53,15 +53,20 @@ prepare a release before that decision and publish it afterwards. It does not ma
 **R9. `main` flows back.** *Checked.* After each release or hotfix, `main` is merged into the collecting branch. The
 next change request into `main` starts from a branch that contains everything already there.
 
+**R10. Work branches say what they hold.** *Checked.* A work branch is named `type/description`, such as
+`feat/export-to-csv`. The type is one of the types of Conventional Commits (DEF-016.R1), `hotfix` for R2, or `release`
+for a branch that prepares a release. The description has lower-case letters, digits and hyphens, and dots in a
+version, such as `release/v1.4.0`. `main` and the collecting branch keep their names.
+
 ### Example
 
 ```text
-fix/typo ──┐
-new-export ┴─> develop ──(release)──> main, tag v1.4.0
-                  ^                     │
-                  └────(flows back)─────┘
+fix/typo ────┐
+feat/export ─┴─> develop ──(release)──> main, tag v1.4.0
+                    ^                     │
+                    └────(flows back)─────┘
 
-hotfix/crash ────────────────────────> main, tag v1.4.1 ──(flows back)──> develop
+hotfix/crash ──────────────────────────> main, tag v1.4.1 ──(flows back)──> develop
 ```
 
 ## Why
@@ -79,6 +84,9 @@ repositories maintain one.
 **A different name for documents.** `draft` tells a writer what the branch contains without any knowledge of
 software development.
 
+**Names that sort themselves.** A type in front groups branches in every list and tells a reviewer what to expect
+before opening the change. Branches use the types of the commits, so there is one list to learn.
+
 **Not tied to a hosting service.** The rules need only Git and some form of reviewed change. The check program is
 told which branches a change request connects, so any service, or a person at a terminal, can supply them.
 
@@ -87,6 +95,7 @@ told which branches a change request connects, so any service, or a person at a 
 - Every change is merged twice before users see it, and each release needs a merge back.
 - New contributors have to learn that the default branch is not where work starts.
 - Without protection settings on the hosting service, R4 depends on discipline.
+- A branch with a name that does not fit has to be renamed, which is awkward once its change request is open.
 
 ## When to differ
 
@@ -97,9 +106,16 @@ told which branches a change request connects, so any service, or a person at a 
 - **The default branch has another name** and many links depend on it. Record `deviates` for R1, and name the
   branch. The check program knows only `main`, so a person has to check R2, R5 and R9.
 - **A release tool needs its own branch.** Record `deviates` for R2.
+- **Another tool names the branches,** for example after the issue they belong to. Record `deviates` for R10, and
+  give the pattern.
 
 ## Related
 
 - [DEF-002](DEF-002-kinds-and-profiles.md): the kind decides the name of the collecting branch
 - [DEF-003](DEF-003-issues-and-decisions.md): what has to exist before work starts
+- [DEF-016](DEF-016-commits.md): the types, as used in commit messages
 - [Semantic Versioning 2.0.0](https://semver.org/)
+
+## Amendments
+
+- 2026-12-28: R10 adds names for work branches.

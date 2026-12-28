@@ -6,6 +6,12 @@ kind    = "codeware"        # codeware | promptware | hybrid | documentation
 traits  = []
 adr_dir = "docs/adr"        # where this repository keeps its own decisions
 
+# The addresses that may appear in commits (DEF-016.R6). A * stands for any text. In a public repository, list only
+# addresses meant to be published, such as the private ones of your hosting service; GitHub's are shown. In an
+# internal one, the domain of your organisation is enough, such as "*@example.org".
+[commits]
+addresses = ["*@users.noreply.github.com", "noreply@github.com"]
+
 # Only with the trait "marketplace": list each plugin (DEF-009.R8).
 #
 # [plugins.my-plugin]

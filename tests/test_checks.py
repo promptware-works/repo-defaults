@@ -23,6 +23,7 @@ import repo_defaults as program  # noqa: E402
 RECORD = f"""source  = "https://example.org/repo-defaults"
 version = "{program.VERSION}"
 kind    = "promptware"
+commits = {{ addresses = ["*@example.org"] }}
 """
 DECISION = "---\ntitle: Use blue\nstatus: Accepted\n---\n\n# Use blue\n"
 SKILL = "skills/meeting-summary"
@@ -84,12 +85,13 @@ class Example:
     def add(self, name, text):
         self.write(name, (self.root / name).read_text(encoding="utf-8") + text)
 
-    def git(self, *arguments):
-        subprocess.run(["git", "-C", str(self.root), *arguments], check=True, capture_output=True, env=GIT)
+    def git(self, *arguments, **settings):
+        env = {**GIT, **settings}
+        subprocess.run(["git", "-C", str(self.root), *arguments], check=True, capture_output=True, env=env)
 
     def commit(self):
         self.git("add", "-A")
-        self.git("commit", "-q", "--allow-empty", "-m", "Example")
+        self.git("commit", "-q", "--allow-empty", "-m", "chore: example")
 
     def branches(self, collecting="develop"):
         """Release what is there on main, then continue on the collecting branch."""
@@ -237,6 +239,17 @@ def jobs_with_permissions(second):
     return prepare
 
 
+def commit_as(author="", trailers="", subject="docs: add notes", **settings):
+    """A commit on a work branch into develop, by another author, with trailers or with another first line."""
+    def change(example):
+        example.write("notes.md", "More notes.\n")
+        example.git("add", "-A")
+        message = subject + (f"\n\nBecause.\n\n{trailers}" if trailers else "")
+        example.git("commit", "-q", "-m", message, *([f"--author={author}"] if author else []), **settings)
+
+    return request("feat/add-notes", "develop", release=False, then=change)
+
+
 def own_defaults(*rules):
     text = "---\nid: DEF-001\n---\n" + "".join(f"\n**{rule}. Name.** *Checked.* Text.\n" for rule in rules)
     return new("defaults/DEF-001-first.md", text)
@@ -364,6 +377,44 @@ EXAMPLES = {
         new("tools/setup/action.yml", "runs:\n  using: composite\n  steps:\n    - uses: 'example/setup@main'\n"),
         lambda e: (e.change(FLOW, COMMIT, "v2"), e.write(".github/workflows/actions.lock", LOCK)) and None,
         more(FLOW, "  other:\n    uses: example/tools/.github/workflows/build.yml@v1\n"),
+    ]),
+    "DEF-004.R10": ([
+        request("feat/export-to-csv", "develop", release=False),
+        request("release/v1.4.0", "develop", release=False),
+        request("hotfix/crash", "main"),
+        request("develop", "main"),
+    ], [
+        request("new-export", "develop", release=False),
+        request("feature/export", "develop", release=False),
+        request("feat/Export_CSV", "develop", release=False),
+        request("docs/readme/intro", "develop", release=False),
+    ]),
+    "DEF-016.R1": ([
+        commit_as(),
+        commit_as(subject="feat(checks)!: read commit addresses"),
+        commit_as(subject='Revert "docs: add notes"'),
+        request("develop", "main", then=lambda e: (e.git("switch", "-q", "-c", "feat/side"), e.commit(),
+                                                   e.git("switch", "-q", "develop"),
+                                                   e.git("merge", "-q", "--no-ff", "--no-edit", "feat/side"))),
+    ], [
+        commit_as(subject="Add notes"),
+        commit_as(subject="feature: add notes"),
+        commit_as(subject="docs:add notes"),
+        commit_as(subject="docs: add notes."),
+        commit_as(subject="docs: " + "add more notes " * 5),
+    ]),
+    "DEF-016.R6": ([
+        commit_as(),
+        commit_as("Ada <Ada@Example.ORG>"),
+        commit_as(trailers="Co-authored-by: Bo <bo@example.org>\nAssisted-by: Tool:model-1"),
+        request("develop", "main"),
+    ], [
+        commit_as("Ada <ada@home.example>"),
+        commit_as(trailers="Co-authored-by: Bo <bo@home.example>"),
+        commit_as(GIT_COMMITTER_EMAIL="ada@home.example"),
+        edit("repo-defaults.toml", '["*@example.org"]', "[]"),
+        edit("repo-defaults.toml", '["*@example.org"]', '"*@example.org"'),
+        edit("repo-defaults.toml", 'commits = { addresses = ["*@example.org"] }\n', ""),
     ]),
     "DEF-014.R1": ([nothing], [lambda e: (e.root / "AGENTS.md").unlink(), new("AGENTS.md", "")]),
     "DEF-015.R1": ([wiki()], [
@@ -644,7 +695,7 @@ class Checks(unittest.TestCase):
         def prepare(example):
             example.write("CHANGELOG.md", "# Changelog\n")
             example.branches()
-            return program.Request("anything", "main")
+            return program.Request("feat/first-draft", "main")
 
         report = self.report(prepare)
         self.assertEqual([], report.failed)

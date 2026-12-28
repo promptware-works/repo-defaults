@@ -37,7 +37,8 @@ cp -R ../repo-defaults/templates/base/. .
 
 Then edit them:
 
-- **`repo-defaults.toml`**: set `kind`. Change `source` if you use your own copy.
+- **`repo-defaults.toml`**: set `kind`. Change `source` if you use your own copy. List the addresses that may appear
+  in commits under `[commits]`.
 - **`CONTRIBUTING.md`**: replace everything in `<angle brackets>`. Name at least one maintainer.
 - **`CHANGELOG.md`**: leave it as it is until the first release.
 - **`SECURITY.md`**: say how a problem is reported privately, and which releases are repaired.

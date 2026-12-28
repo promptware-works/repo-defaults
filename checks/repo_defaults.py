@@ -18,6 +18,7 @@ if sys.version_info < (3, 11):
     sys.exit(2)
 
 import argparse
+import fnmatch
 import json
 import re
 import subprocess
@@ -48,6 +49,12 @@ PROMPT_FOLDERS = ("agents", "commands")
 SEMVER = re.compile(r"(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?")
 LEVELS = ("no", "patch", "minor", "major")
 SECTIONS = ["Goal", "Input", "Steps", "Result", "Limits"]
+# The types of Conventional Commits, for commit messages (DEF-016.R1) and branch names (DEF-004.R10).
+TYPES = ("feat", "fix", "docs", "refactor", "perf", "test", "build", "ci", "style", "chore", "revert")
+SUBJECT = re.compile(rf"(?:{'|'.join(TYPES)})(?:\([\w./-]+\))?!?: \S.*")
+BRANCH = re.compile(rf"(?:{'|'.join(TYPES + ('hotfix', 'release'))})/[a-z0-9]+(?:[.-][a-z0-9]+)*")
+# Messages that Git writes itself, and that are left as they are.
+WRITTEN_BY_GIT = re.compile(r'Merge |Revert "|(?:fixup|squash|amend)! ')
 
 
 class NotChecked(Exception):
@@ -667,6 +674,18 @@ def main_is_released(repo):
         yield "CHANGELOG.md", "has no new version. Add a heading such as ## v1.2.0 with the changes users will notice"
 
 
+@check("DEF-004.R10", "the name of the branch in a change request")
+def branch_names(repo):
+    if not repo.request:
+        raise NotChecked("needs a change request (--from and --into)")
+    source = repo.request.source
+    if source not in ("main", repo.collecting) and not BRANCH.fullmatch(source):
+        yield source, (
+            "name a work branch type/description, such as feat/export-to-csv or fix/typo-in-readme. "
+            f"The type is one of {', '.join(TYPES)}, hotfix or release"
+        )
+
+
 @check("DEF-004.R9")
 def main_flows_back(repo):
     base, _, _ = repo.release_request()
@@ -1065,6 +1084,75 @@ def index_is_complete(repo):
     for page in pages:
         if page.resolve() not in linked:
             yield repo.show(index), f"does not link to {page.relative_to(folder).as_posix()}"
+
+
+CO_AUTHOR = re.compile(r"^co-authored-by:[^<\n]*<([^>\n]*)>", re.I | re.M)
+
+
+def address_patterns(repo):
+    """Return the patterns of allowed commit addresses in the record, in lower case, or None if they are not valid."""
+    commits = repo.record.get("commits")
+    patterns = commits.get("addresses") if isinstance(commits, dict) else None
+    if not isinstance(patterns, list) or not patterns or not all(isinstance(p, str) and p.strip() for p in patterns):
+        return None
+    return [p.strip().lower() for p in patterns]
+
+
+def masked(address):
+    """Show enough of an address to recognise it. The report may be public, and the address may be private."""
+    name, at, domain = address.partition("@")
+    return f"{name[:1]}…{at}{domain}" if at else "(no address)"
+
+
+def new_commits(repo):
+    """Return (short id, author, committer, message) for each commit of a change request."""
+    if not repo.request:
+        raise NotChecked("needs a change request (--from and --into)")
+    base, head = repo.branch(repo.request.target), repo.request.head
+    if not base or repo.shallow or repo.git("rev-parse", "--verify", "--quiet", head + "^{commit}") is None:
+        raise NotChecked("the history is not complete here; fetch all of it")
+    listed = repo.git("log", "-z", "--format=%h%x1f%ae%x1f%ce%x1f%B", f"{base}..{head}")
+    if listed is None:
+        raise NotChecked("could not read the commits of the change request")
+    return [(entry.split("\x1f", 3) + ["", "", ""])[:4] for entry in filter(None, listed.split("\0"))]
+
+
+@check("DEF-016.R1", "the form of the first line, not whether the type and the wording fit")
+def conventional_subjects(repo):
+    for commit, _, _, message in new_commits(repo):
+        subject = message.strip().split("\n")[0].strip()
+        if WRITTEN_BY_GIT.match(subject):
+            continue
+        if not SUBJECT.fullmatch(subject):
+            yield commit.strip(), (
+                f'the first line "{subject[:60]}" needs the form type(scope): description, such as '
+                f'"fix: correct a link". Types: {", ".join(TYPES)}'
+            )
+        elif len(subject) > 72:
+            yield commit.strip(), f"the first line has {len(subject)} characters. Keep it at 72 or fewer"
+        elif subject.endswith("."):
+            yield commit.strip(), "the first line ends with a full stop. Leave it out"
+
+
+@check("DEF-016.R6", "the commits of a change request, not older history")
+def known_addresses(repo):
+    patterns = address_patterns(repo)
+    if patterns is None:
+        yield RECORD, 'add a table [commits] with a list named addresses, such as ["*@users.noreply.github.com"]'
+        return
+    found = {}  # (role, address): the commits where it appears
+    for commit, author, committer, message in new_commits(repo):
+        roles = [("author", author), ("committer", committer)] + [("co-author", a) for a in CO_AUTHOR.findall(message)]
+        for role, address in roles:
+            address = address.strip().lower()
+            if not any(fnmatch.fnmatchcase(address, pattern) for pattern in patterns):
+                found.setdefault((role, address), []).append(commit.strip())
+    for (role, address), commits in found.items():
+        also = f" It is also in {len(commits) - 1} later commit(s)." if len(commits) > 1 else ""
+        yield commits[0], (
+            f"the {role} address {masked(address)} is not allowed by [commits] in {RECORD}.{also} "
+            "Use an address meant to be published, or add a pattern"
+        )
 
 
 # ---------------------------------------------------------------- running and reporting
