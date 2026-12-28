@@ -23,6 +23,7 @@ import repo_defaults as program  # noqa: E402
 RECORD = f"""source  = "https://example.org/repo-defaults"
 version = "{program.VERSION}"
 kind    = "promptware"
+commits = {{ addresses = ["*@example.org"] }}
 """
 DECISION = "---\ntitle: Use blue\nstatus: Accepted\n---\n\n# Use blue\n"
 SKILL = "skills/meeting-summary"
@@ -84,16 +85,17 @@ class Example:
     def add(self, name, text):
         self.write(name, (self.root / name).read_text(encoding="utf-8") + text)
 
-    def git(self, *arguments):
-        subprocess.run(["git", "-C", str(self.root), *arguments], check=True, capture_output=True, env=GIT)
+    def git(self, *arguments, **settings):
+        env = {**GIT, **settings}
+        subprocess.run(["git", "-C", str(self.root), *arguments], check=True, capture_output=True, env=env)
 
     def commit(self):
         self.git("add", "-A")
-        self.git("commit", "-q", "--allow-empty", "-m", "Example")
+        self.git("commit", "-q", "--allow-empty", "-m", "chore: example")
 
-    def branches(self, collecting="develop"):
-        """Release what is there on main, then continue on the collecting branch."""
-        self.git("init", "-q", "-b", "main")
+    def branches(self, collecting="develop", release="main"):
+        """Release what is there on the release branch, then continue on the collecting branch."""
+        self.git("init", "-q", "-b", release)
         self.commit()
         self.git("switch", "-q", "-c", collecting)
 
@@ -132,6 +134,19 @@ def request(source, target, fork=False, release=True, then=None):
         if then:
             then(example)
         return program.Request(source, target, fork)
+
+    return prepare
+
+
+def on_master(*changes):
+    """A repository that releases from master, and names it in the record."""
+    def prepare(example):
+        example.add("repo-defaults.toml", 'release_branch = "master"\n')
+        example.branches(release="master")
+        for change in changes:
+            change(example)
+        example.release()
+        return program.Request("develop", "master")
 
     return prepare
 
@@ -237,6 +252,17 @@ def jobs_with_permissions(second):
     return prepare
 
 
+def commit_as(author="", trailers="", subject="docs: add notes", **settings):
+    """A commit on a work branch into develop, by another author, with trailers or with another first line."""
+    def change(example):
+        example.write("notes.md", "More notes.\n")
+        example.git("add", "-A")
+        message = subject + (f"\n\nBecause.\n\n{trailers}" if trailers else "")
+        example.git("commit", "-q", "-m", message, *([f"--author={author}"] if author else []), **settings)
+
+    return request("feat/add-notes", "develop", release=False, then=change)
+
+
 def own_defaults(*rules):
     text = "---\nid: DEF-001\n---\n" + "".join(f"\n**{rule}. Name.** *Checked.* Text.\n" for rule in rules)
     return new("defaults/DEF-001-first.md", text)
@@ -315,9 +341,10 @@ EXAMPLES = {
         new("docs/adr/0002-red.md", "---\nstatus: Superseded\n---\n\nWithdrawn in May.\n"),
         new("docs/adr/0002-red.md", "---\nstatus: Superseded by 0003\n---\n"),
     ], [new("docs/adr/0002-red.md", "---\nstatus: Superseded\nsuperseded_by:\n---\n\n# Use red\n")]),
-    "DEF-004.R2": ([request("develop", "main"), request("hotfix/crash", "main")], [
+    "DEF-004.R2": ([request("develop", "main"), request("hotfix/crash", "main"), on_master()], [
         request("new-export", "main"),
         request("develop", "main", fork=True),
+        lambda e: (on_master()(e), program.Request("new-export", "master"))[1],
     ]),
     "DEF-004.R3": ([
         lambda e: e.branches(), documents("draft"), request("new-export", "develop", fork=True),
@@ -333,6 +360,8 @@ EXAMPLES = {
     ], [
         request("develop", "main", release=False),
         request("develop", "main", release=False, then=more("CHANGELOG.md", "\n<!--\n## v2.0.0\n-->\n")),
+        lambda e: (e.add("repo-defaults.toml", 'release_branch = "master"\n'), e.branches(release="master"),
+                   program.Request("develop", "master"))[2],
     ]),
     "DEF-004.R9": ([request("develop", "main"), request("develop", "main", then=main_flows_back)], [
         request("develop", "main", then=main_moves_on),
@@ -364,6 +393,44 @@ EXAMPLES = {
         new("tools/setup/action.yml", "runs:\n  using: composite\n  steps:\n    - uses: 'example/setup@main'\n"),
         lambda e: (e.change(FLOW, COMMIT, "v2"), e.write(".github/workflows/actions.lock", LOCK)) and None,
         more(FLOW, "  other:\n    uses: example/tools/.github/workflows/build.yml@v1\n"),
+    ]),
+    "DEF-004.R10": ([
+        request("feat/export-to-csv", "develop", release=False),
+        request("release/v1.4.0", "develop", release=False),
+        request("hotfix/crash", "main"),
+        request("develop", "main"),
+    ], [
+        request("new-export", "develop", release=False),
+        request("feature/export", "develop", release=False),
+        request("feat/Export_CSV", "develop", release=False),
+        request("docs/readme/intro", "develop", release=False),
+    ]),
+    "DEF-016.R1": ([
+        commit_as(),
+        commit_as(subject="feat(checks)!: read commit addresses"),
+        commit_as(subject='Revert "docs: add notes"'),
+        request("develop", "main", then=lambda e: (e.git("switch", "-q", "-c", "feat/side"), e.commit(),
+                                                   e.git("switch", "-q", "develop"),
+                                                   e.git("merge", "-q", "--no-ff", "--no-edit", "feat/side"))),
+    ], [
+        commit_as(subject="Add notes"),
+        commit_as(subject="feature: add notes"),
+        commit_as(subject="docs:add notes"),
+        commit_as(subject="docs: add notes."),
+        commit_as(subject="docs: " + "add more notes " * 5),
+    ]),
+    "DEF-016.R6": ([
+        commit_as(),
+        commit_as("Ada <Ada@Example.ORG>"),
+        commit_as(trailers="Co-authored-by: Bo <bo@example.org>\nAssisted-by: Tool:model-1"),
+        request("develop", "main"),
+    ], [
+        commit_as("Ada <ada@home.example>"),
+        commit_as(trailers="Co-authored-by: Bo <bo@home.example>"),
+        commit_as(GIT_COMMITTER_EMAIL="ada@home.example"),
+        edit("repo-defaults.toml", '["*@example.org"]', "[]"),
+        edit("repo-defaults.toml", '["*@example.org"]', '"*@example.org"'),
+        edit("repo-defaults.toml", 'commits = { addresses = ["*@example.org"] }\n', ""),
     ]),
     "DEF-014.R1": ([nothing], [lambda e: (e.root / "AGENTS.md").unlink(), new("AGENTS.md", "")]),
     "DEF-015.R1": ([wiki()], [
@@ -644,7 +711,7 @@ class Checks(unittest.TestCase):
         def prepare(example):
             example.write("CHANGELOG.md", "# Changelog\n")
             example.branches()
-            return program.Request("anything", "main")
+            return program.Request("feat/first-draft", "main")
 
         report = self.report(prepare)
         self.assertEqual([], report.failed)
@@ -716,14 +783,23 @@ class Checks(unittest.TestCase):
             with self.subTest(case=prepare.__name__):
                 self.assertEqual([], self.report(prepare).failed)
 
-    def test_another_release_branch_is_left_to_a_person(self):
+    def test_master_without_a_name_in_the_record_is_not_checked_and_explained(self):
         def prepare(example):
             example.git("init", "-q", "-b", "master")
             example.commit()
             return program.Request("develop", "master")
 
         reasons = {r.id: reason for r, reason in self.report(prepare).unchecked}
-        self.assertIn("a person must check", reasons["DEF-004.R5"])
+        self.assertIn('release_branch = "master"', reasons["DEF-004.R5"])
+
+    def test_a_named_release_branch_is_checked_like_main(self):
+        report = self.report(on_master())
+        self.assertEqual([], report.failed)
+        self.assertLessEqual({"DEF-004.R2", "DEF-004.R5", "DEF-004.R9"}, {r.id for r in report.passed})
+        broken = self.report(lambda e: (e.add("repo-defaults.toml", "release_branch = 1\n"), e.branches(),
+                                        program.Request("develop", "main"))[2])
+        reasons = {r.id: reason for r, reason in broken.unchecked}
+        self.assertIn("must be the name of a branch", reasons["DEF-004.R5"])
 
     def test_settings_of_the_checked_repository_start_no_program(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -33,8 +33,8 @@ cp ../repo-defaults/templates/base/repo-defaults.toml .
 
 If you have no `SECURITY.md` or `AGENTS.md`, copy them from the same folder and fill them in.
 
-Set `kind`. If your decision records are somewhere else, set `adr_dir` to that folder. Leave the exceptions empty for
-now.
+Set `kind`. If your decision records are somewhere else, set `adr_dir` to that folder. Under `[commits]`, list the
+addresses that may appear in new commits. Leave the exceptions empty for now.
 
 For skills, also add the line `outputs/` to `.gitignore`.
 
@@ -97,7 +97,7 @@ something that cannot be undone. If you hesitate between two, take the higher on
 
 | Situation | What usually works |
 | --- | --- |
-| The default branch is `master` | rename it, if few links depend on it; otherwise `deviates` for DEF-004.R1, and a person checks R2, R5 and R9 |
+| The default branch is `master` | set `release_branch = "master"` in the record (DEF-004.R1), or rename it if few links depend on it |
 | Everyone works from `main` | `deviates` for DEF-004.R2, R3 and R9; add R5 if not every change gets a version of its own |
 | No changelog yet | start one with the next release; the past does not have to be rebuilt |
 | Decision records use other statuses | `deviates` for DEF-003.R4, with a table that maps your terms to the three |

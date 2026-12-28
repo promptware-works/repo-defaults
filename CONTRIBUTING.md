@@ -6,7 +6,8 @@ This repository follows its own [defaults](defaults/README.md). Any exceptions a
 ## Making a change
 
 1. **Start from an issue** if the change needs explaining. Small fixes do not need one.
-2. **Start your work branch at `draft`**; `main` is only for releases. Without write access, work in a fork.
+2. **Start your work branch at `draft`**; `main` is only for releases. Name it `type/description`, such as
+   `fix/broken-link` ([DEF-004.R10](defaults/DEF-004-branches-and-releases.md)). Without write access, work in a fork.
 3. **Look for private content before you push or post.** This repository is public, so everyone can see every branch,
    issue and comment at once. Leave out passwords, personal data and internal details
    ([DEF-012.R4](defaults/DEF-012-documents.md)).
