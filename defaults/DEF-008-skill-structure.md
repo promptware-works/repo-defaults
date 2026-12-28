@@ -33,7 +33,8 @@ name, and `description`.
 would use. If the skill is easily confused with another, it also says when not to use it.
 
 **R3. Version and effect in the header.** *Checked.* `metadata` holds `version` and `effect`, each on an
-indented line of its own. The effect is `answer`,
+indented line of its own. The text should repeat the version, as `Version: 1.0.0`, because some tools hide the header
+from the model. The effect is `answer`,
 `write` or `act`, as defined in DEF-006.
 
 **R4. Five sections.** *Checked.* The text has these headings, in this order. Others may follow.
@@ -64,7 +65,8 @@ without a prompt. It names no tool that can carry out an `act` step.
 
 **R10. Agents and single prompts follow along.** *Judgement.* Their file formats depend on the tool. They still state
 a version, an effect and the five sections, wherever their format has room for them. The effect stands in the header, or
-in the text as a line such as `Effect: act`.
+in the text as a line such as `Effect: act`. For commands, the line is better: some tools turn a command into a skill
+and drop what they do not know in the header.
 
 **R11. Skills with access carry the secrets text.** *Judgement.* A skill that uses a service with a login, or handles
 secrets in any other way, includes a copy of [shared/secrets.md](../shared/secrets.md), unchanged.
@@ -81,6 +83,8 @@ metadata:
 ---
 
 # Meeting summary
+
+Version: 1.0.0
 
 Before the first step that writes, read [consent](references/consent.md) and [outputs](references/outputs.md).
 
@@ -130,4 +134,5 @@ heading teaches authors to fill space.
 
 ## Amendments
 
-- 2026-12-27: R10 says where an agent or a single prompt states its effect.
+- 2026-12-27: R10 says where agents and commands state their effect.
+- 2026-12-28: R3 recommends the version in the text.

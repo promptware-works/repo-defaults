@@ -1,7 +1,7 @@
 # The working rules this repository follows, and where it differs.
 
 source  = "https://github.com/promptware-works/repo-defaults"  # or your own copy
-version = "v0.4.0"          # a release published there, never a branch
+version = "v0.5.0"          # a release published there, never a branch
 kind    = "codeware"        # codeware | promptware | hybrid | documentation
 traits  = []
 adr_dir = "docs/adr"        # where this repository keeps its own decisions

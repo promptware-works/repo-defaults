@@ -27,7 +27,7 @@ from functools import cached_property
 from pathlib import Path
 from urllib.parse import unquote
 
-VERSION = "v0.4.0"
+VERSION = "v0.5.0"
 HOME = Path(__file__).resolve().parent.parent
 RECORD = "repo-defaults.toml"
 
@@ -777,7 +777,7 @@ def open_format(repo):
             yield where, "description must have 1 to 1024 characters"
 
 
-@check("DEF-008.R3", "the version, and that effect is under metadata; DEF-006.R1 checks that it is there")
+@check("DEF-008.R3", "the header, and that a version in the text is the same; DEF-006.R1 checks the effect")
 def version_in_header(repo):
     for skill in repo.skills:
         where = repo.show(skill.folder / "SKILL.md")
@@ -786,6 +786,10 @@ def version_in_header(repo):
             yield where, f'add version under metadata, such as "0.1.0"{outside}'
         if "effect" in skill.header and not skill.effect:
             yield where, "move effect under metadata"
+        line = re.search(r"^\**Version\**:\**\s*`?([\w.+-]+)", without_code(skill.body), re.M | re.I)
+        version = skill.metadata.get("version")
+        if line and version and line.group(1) != version:
+            yield where, f"the text says version {line.group(1)}, but the header says {version}. Make them equal"
 
 
 @check("DEF-008.R4")

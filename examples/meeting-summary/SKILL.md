@@ -2,11 +2,13 @@
 name: meeting-summary
 description: Summarises meeting notes or a transcript into decisions, open tasks and open questions. Use when the user has notes from a meeting and wants to know what was agreed. Not for writing an agenda.
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
   effect: write
 ---
 
 # Meeting summary
+
+Version: 0.1.1
 
 Before the first step that writes, read [consent](references/consent.md) and [outputs](references/outputs.md).
 

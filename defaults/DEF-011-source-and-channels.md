@@ -62,7 +62,9 @@ says what it can cause.
 their control, even before the cause is clear. A corrected version or a last one (R9) follows.
 
 **R9. A withdrawn plugin says so.** *Judgement.* Its last version is a major one. Its skills no longer do their work.
-They only say that the plugin is withdrawn, why, and what can be used instead. Then it is taken off the listings.
+They only say that the plugin is withdrawn, why, and what can be used instead. This version stays listed long enough for
+users to update, for example three months, because some tools no longer load a plugin that is not listed. Then it is
+taken off. After R8, only this version is listed again.
 
 **R10. The notice stands where people look.** *Judgement.* A withdrawal is announced in the README, the changelog and,
 if possible, the listing. If security is concerned, the notice says what users should do now. It also says whom it
@@ -89,7 +91,7 @@ message that most users receive.
 - An urgent correction takes the way through the source and a release.
 - Each listing has to be looked after at each release. Listings by others are beyond the maintainer's control.
 - Mistakes that show only among many users are found after the release.
-- The last version is work for something that its author wants to be rid of.
+- The last version is work for something that its author wants to be rid of, and it stays visible for a while.
 
 ## When to differ
 
@@ -104,3 +106,7 @@ There is no good reason to differ from R8.
 - [DEF-004](DEF-004-branches-and-releases.md): releases and tags
 - [DEF-009](DEF-009-plugin-versions.md): versions and the changelog
 - [DEF-010](DEF-010-self-contained-packages.md): what a package contains
+
+## Amendments
+
+- 2026-12-27: R9 keeps the last version listed for a while.
