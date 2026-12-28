@@ -22,10 +22,11 @@ the plan and end your reply there. Saying what you are about to do is not asking
 Deleting or replacing a file that has no other copy belongs here.
 1. Show every change in full: the target, the exact content, and what is lost or replaced.
 2. Wait for a clear yes.
-3. Enter what was approved in the log.
-4. Make only those changes.
-5. Read the result back from the target, and compare it with what was approved.
-6. Add to the log what you did and what you read back. Report any difference.
+3. Look at the target again. If it is no longer as you showed it, stop, show the difference and ask again.
+4. Enter what was approved in the log.
+5. Make only those changes.
+6. Read the result back from the target, and compare it with what was approved.
+7. Add to the log what you did and what you read back. Report any difference.
 
 ## What counts as a yes
 
