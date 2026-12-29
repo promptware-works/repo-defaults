@@ -13,7 +13,7 @@ is itself the first one.
 | [DEF-004](DEF-004-branches-and-releases.md) | Where do changes start, and how do they reach `main`? | Accepted |
 | [DEF-013](DEF-013-security-baseline.md) | Which protections does every repository need? | Accepted |
 | [DEF-014](DEF-014-ai-contributors.md) | What may an AI agent do, and who answers for it? | Accepted |
-| [DEF-016](DEF-016-commits.md) | How is a commit message written, and which addresses may a commit show? | Proposed |
+| [DEF-016](DEF-016-commits.md) | How is a commit message written, and which addresses may a commit show? | Accepted |
 
 ## Promptware: skills, agents and prompts
 

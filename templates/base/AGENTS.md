@@ -15,4 +15,5 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first. It applies to you as it does to p
 
 - Run `<your tests or checks>`.
 - Say what you ran, what failed and what you did not check.
-- Say in the commit or the change request that an agent did the work.
+- Say in the commit or the change request that an agent did the work. In a commit, end the message with
+  `Assisted-by: TOOL:MODEL`.
