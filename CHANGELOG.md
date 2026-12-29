@@ -2,7 +2,9 @@
 
 Changes that adopters will notice, newest release first.
 
-## Unreleased
+## v0.6.0 (2026-12-29)
+
+Commits and branches get rules, and a release branch may keep the name `master`.
 
 - **The text `shared/consent.md` has changed. Please copy it again.** Before an **act** step, a skill now looks at the
   target once more after the yes. If something has changed since the plan, it stops and asks again.
@@ -16,6 +18,7 @@ Changes that adopters will notice, newest release first.
   names its tool and model in a trailer `Assisted-by: TOOL:MODEL`. Once accepted, the check reads the commits of each
   change request: their first lines, and whether every address matches a list under `[commits]` in
   `repo-defaults.toml`. The base template has an example list.
+- The other texts in `shared/` name the new release. Copy them again too; their content is the same.
 
 ## v0.5.0 (2026-12-28)
 

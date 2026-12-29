@@ -1,4 +1,4 @@
-<!-- Source: repo-defaults, shared/outputs.md, v0.5.0. Copy unchanged. -->
+<!-- Source: repo-defaults, shared/outputs.md, v0.6.0. Copy unchanged. -->
 
 # Outputs
 
