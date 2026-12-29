@@ -2,7 +2,7 @@
 # It is its own first adopter.
 
 source  = "https://github.com/promptware-works/repo-defaults"
-version = "v0.6.0"
+version = "v0.7.0"
 kind    = "documentation"   # the main product is the defaults, which people read
 traits  = []
 adr_dir = "docs/adr"        # decisions about this repository itself; none so far
