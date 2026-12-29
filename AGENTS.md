@@ -36,7 +36,8 @@ often need to know.
 
 ## Before you hand over
 
-Say in the commit or the change request that an agent did the work, and name the person who answers for it. Run both
+Say in the commit or the change request that an agent did the work, and name the person who answers for it. Write
+commit messages as [DEF-016](defaults/DEF-016-commits.md) asks, and end them with `Assisted-by: TOOL:MODEL`. Run both
 with Python 3.11 or newer, and report what you did not check:
 
 ```sh

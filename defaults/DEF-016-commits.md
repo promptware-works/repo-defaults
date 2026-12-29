@@ -1,10 +1,10 @@
 ---
 id: DEF-016
 title: Commits
-status: Proposed
+status: Accepted
 profile: base
 created: 2026-12-28
-accepted:
+accepted: 2026-12-29
 supersedes:
 superseded_by:
 ---

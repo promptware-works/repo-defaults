@@ -2,6 +2,17 @@
 
 Changes that adopters will notice, newest release first.
 
+## v0.7.0 (2026-12-29)
+
+DEF-016 on commits is accepted.
+
+- **DEF-016 on commits is accepted,** for every repository. When you update, add a table `[commits]` to
+  `repo-defaults.toml` with the addresses that may appear in your commits. The base template has an example. The
+  check then reads the commits of each change request: the form of their first lines (DEF-016.R1) and their
+  addresses (DEF-016.R6). This can bring new findings.
+- The guide for new repositories gives its first commit the form `chore: adopt repo-defaults v0.7.0`.
+- The texts in `shared/` name the new release. Copy them again; their content is the same.
+
 ## v0.6.0 (2026-12-29)
 
 Commits and branches get rules, and a release branch may keep the name `master`.
