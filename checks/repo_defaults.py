@@ -28,7 +28,7 @@ from functools import cached_property
 from pathlib import Path
 from urllib.parse import unquote
 
-VERSION = "v0.6.0"
+VERSION = "v0.7.0"
 HOME = Path(__file__).resolve().parent.parent
 RECORD = "repo-defaults.toml"
 

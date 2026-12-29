@@ -22,7 +22,7 @@ If you hesitate, [DEF-002](../defaults/DEF-002-kinds-and-profiles.md) has the de
 Put a copy next to your repository, not inside it:
 
 ```sh
-git clone --depth 1 --branch v0.6.0 https://github.com/promptware-works/repo-defaults ../repo-defaults
+git clone --depth 1 --branch v0.7.0 https://github.com/promptware-works/repo-defaults ../repo-defaults
 ```
 
 If your organisation keeps its own copy, use that address here and in step 3.
@@ -94,7 +94,7 @@ offered and withdrawn.
 ```sh
 git init -b main        # skip this if the repository exists
 git add -A
-git commit -m "Adopt repo-defaults v0.6.0"
+git commit -m "chore: adopt repo-defaults v0.7.0"
 git switch -c develop   # or draft, see step 1
 ```
 
@@ -156,7 +156,7 @@ jobs:
       - uses: actions/checkout@<commit>
         with:
           fetch-depth: 0        # the branch rules need the full history
-      - uses: promptware-works/repo-defaults@<commit>   # v0.6.0
+      - uses: promptware-works/repo-defaults@<commit>   # v0.7.0
 ```
 
 Replace each `<commit>` with the full commit number of the release you use. A tag can be moved to other code; a commit
