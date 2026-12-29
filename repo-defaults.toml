@@ -2,7 +2,12 @@
 # It is its own first adopter.
 
 source  = "https://github.com/promptware-works/repo-defaults"
-version = "v0.5.0"
+version = "v0.6.0"
 kind    = "documentation"   # the main product is the defaults, which people read
 traits  = []
 adr_dir = "docs/adr"        # decisions about this repository itself; none so far
+
+# The addresses that may appear in commits (DEF-016.R6): GitHub's private addresses, its own address for merges,
+# and the address that the AI tool used here gives in Co-authored-by.
+[commits]
+addresses = ["*@users.noreply.github.com", "noreply@github.com", "noreply@anthropic.com"]

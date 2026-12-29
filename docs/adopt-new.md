@@ -22,7 +22,7 @@ If you hesitate, [DEF-002](../defaults/DEF-002-kinds-and-profiles.md) has the de
 Put a copy next to your repository, not inside it:
 
 ```sh
-git clone --depth 1 --branch v0.5.0 https://github.com/promptware-works/repo-defaults ../repo-defaults
+git clone --depth 1 --branch v0.6.0 https://github.com/promptware-works/repo-defaults ../repo-defaults
 ```
 
 If your organisation keeps its own copy, use that address here and in step 3.
@@ -37,7 +37,8 @@ cp -R ../repo-defaults/templates/base/. .
 
 Then edit them:
 
-- **`repo-defaults.toml`**: set `kind`. Change `source` if you use your own copy.
+- **`repo-defaults.toml`**: set `kind`. Change `source` if you use your own copy. List the addresses that may appear
+  in commits under `[commits]`.
 - **`CONTRIBUTING.md`**: replace everything in `<angle brackets>`. Name at least one maintainer.
 - **`CHANGELOG.md`**: leave it as it is until the first release.
 - **`SECURITY.md`**: say how a problem is reported privately, and which releases are repaired.
@@ -93,7 +94,7 @@ offered and withdrawn.
 ```sh
 git init -b main        # skip this if the repository exists
 git add -A
-git commit -m "Adopt repo-defaults v0.5.0"
+git commit -m "Adopt repo-defaults v0.6.0"
 git switch -c develop   # or draft, see step 1
 ```
 
@@ -155,7 +156,7 @@ jobs:
       - uses: actions/checkout@<commit>
         with:
           fetch-depth: 0        # the branch rules need the full history
-      - uses: promptware-works/repo-defaults@<commit>   # v0.5.0
+      - uses: promptware-works/repo-defaults@<commit>   # v0.6.0
 ```
 
 Replace each `<commit>` with the full commit number of the release you use. A tag can be moved to other code; a commit

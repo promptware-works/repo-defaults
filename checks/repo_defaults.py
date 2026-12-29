@@ -18,6 +18,7 @@ if sys.version_info < (3, 11):
     sys.exit(2)
 
 import argparse
+import fnmatch
 import json
 import re
 import subprocess
@@ -27,7 +28,7 @@ from functools import cached_property
 from pathlib import Path
 from urllib.parse import unquote
 
-VERSION = "v0.5.0"
+VERSION = "v0.6.0"
 HOME = Path(__file__).resolve().parent.parent
 RECORD = "repo-defaults.toml"
 
@@ -48,6 +49,12 @@ PROMPT_FOLDERS = ("agents", "commands")
 SEMVER = re.compile(r"(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?")
 LEVELS = ("no", "patch", "minor", "major")
 SECTIONS = ["Goal", "Input", "Steps", "Result", "Limits"]
+# The types of Conventional Commits, for commit messages (DEF-016.R1) and branch names (DEF-004.R10).
+TYPES = ("feat", "fix", "docs", "refactor", "perf", "test", "build", "ci", "style", "chore", "revert")
+SUBJECT = re.compile(rf"(?:{'|'.join(TYPES)})(?:\([\w./-]+\))?!?: \S.*")
+BRANCH = re.compile(rf"(?:{'|'.join(TYPES + ('hotfix', 'release'))})/[a-z0-9]+(?:[.-][a-z0-9]+)*")
+# Messages that Git writes itself, and that are left as they are.
+WRITTEN_BY_GIT = re.compile(r'Merge |Revert "|(?:fixup|squash|amend)! ')
 
 
 class NotChecked(Exception):
@@ -356,6 +363,12 @@ class Repo:
         return self.record.get("kind")
 
     @property
+    def release(self):
+        """The release branch: main, unless the record names another one, such as master (DEF-004.R1)."""
+        value = self.record.get("release_branch", "main")
+        return value.strip() if isinstance(value, str) and value.strip() else None
+
+    @property
     def collecting(self):
         return "draft" if self.kind == "documentation" else "develop"
 
@@ -413,18 +426,25 @@ class Repo:
         return set(re.findall(pattern, without_code(text), re.M))
 
     def release_request(self):
-        """Return the versions before and after a request into main, or explain why there is nothing to check."""
+        """Return the versions before and after a request into the release branch, or explain why there is nothing
+        to check."""
         if not self.request:
             raise NotChecked("needs a change request (--from and --into)")
-        if self.request.target != "main" and not self.branch("main"):
-            raise NotChecked("this program knows only main as the release branch, so a person must check this")
-        if self.request.target != "main":
-            raise NotChecked("applies only to a change request into main")
+        release = self.release
+        if release is None:
+            raise NotChecked(f"release_branch in {RECORD} must be the name of a branch, such as master")
+        if self.request.target != release and not self.branch(release):
+            if "release_branch" not in self.record and self.branch("master"):
+                hint = f'If master holds the releases, set release_branch = "master" in {RECORD}'
+                raise NotChecked(f"there is master but no main. {hint}")
+            raise NotChecked(f"there is no branch {release}. Name your release branch as release_branch in {RECORD}")
+        if self.request.target != release:
+            raise NotChecked(f"applies only to a change request into {release}")
         path = self.root / "CHANGELOG.md"
         after = self.versions(read(path)) if path.is_file() else set()
-        base = self.branch("main")
+        base = self.branch(release)
         if not base:
-            raise NotChecked("main is not available here; fetch the full history")
+            raise NotChecked(f"{release} is not available here; fetch the full history")
         before = self.versions(self.blob(base, "CHANGELOG.md"))
         if not before and not after and not self.git("tag", "--list"):
             raise NotChecked("starts to apply with the first release (DEF-004.R1)")
@@ -449,7 +469,7 @@ class Repo:
 
     @cached_property
     def updates(self):
-        """The plugins that a change request into main changes: the plugin, its old version, its old and new skills."""
+        """The plugins that a change request into the release branch changes: the plugin, its old version, its old and new skills."""
         base, _, _ = self.release_request()
         head = self.request.head
         if self.git("rev-parse", "--verify", "--quiet", head + "^{commit}") is None:
@@ -459,7 +479,7 @@ class Repo:
         except tomllib.TOMLDecodeError:
             before = None
         if not isinstance(before, dict) or not before:
-            raise NotChecked("main lists no plugins yet; starts to apply with the next release")
+            raise NotChecked(f"{self.release} lists no plugins yet; starts to apply with the next release")
         found = []
         for plugin in self.plugins:
             entry = before.get(plugin.name)
@@ -637,9 +657,9 @@ def ways_into_main(repo):
     repo.release_request()
     request = repo.request
     if request.fork:
-        yield request.source, f"comes from a fork. Send it to {repo.collecting} instead of main"
+        yield request.source, f"comes from a fork. Send it to {repo.collecting} instead of {repo.release}"
     elif request.source != repo.collecting and not re.match(r"hotfix/.", request.source):
-        yield request.source, f"may not go into main. Send it to {repo.collecting}, or name an urgent repair hotfix/..."
+        yield request.source, f"may not go into {repo.release}. Send it to {repo.collecting}, or name an urgent repair hotfix/..."
 
 
 @check("DEF-004.R3", "the name of the branch, not where work started")
@@ -648,7 +668,7 @@ def collecting_branch(repo):
     if repo.request:
         if repo.request.target == wrong:
             yield wrong, f"a {repo.kind} repository collects its work on {wanted}"
-        elif repo.request.fork and repo.request.target not in (wanted, "main"):
+        elif repo.request.fork and repo.request.target not in (wanted, repo.release):
             yield repo.request.target, f"changes from a fork go to {wanted}"
         return
     if repo.git("rev-parse", "HEAD") is None:
@@ -657,7 +677,7 @@ def collecting_branch(repo):
         return
     if repo.shallow or "refs/heads/*" not in (repo.git("config", "--get-all", "remote.origin.fetch") or "refs/heads/*"):
         raise NotChecked("this copy does not contain all branches")
-    yield wanted, f"this branch does not exist. Create it from main; a {repo.kind} repository collects its work there"
+    yield wanted, f"this branch does not exist. Create it from {repo.release or 'main'}; a {repo.kind} repository collects its work there"
 
 
 @check("DEF-004.R5", "that a version was added, not what its entry says")
@@ -667,6 +687,18 @@ def main_is_released(repo):
         yield "CHANGELOG.md", "has no new version. Add a heading such as ## v1.2.0 with the changes users will notice"
 
 
+@check("DEF-004.R10", "the name of the branch in a change request")
+def branch_names(repo):
+    if not repo.request:
+        raise NotChecked("needs a change request (--from and --into)")
+    source = repo.request.source
+    if source not in (repo.release, repo.collecting) and not BRANCH.fullmatch(source):
+        yield source, (
+            "name a work branch type/description, such as feat/export-to-csv or fix/typo-in-readme. "
+            f"The type is one of {', '.join(TYPES)}, hotfix or release"
+        )
+
+
 @check("DEF-004.R9")
 def main_flows_back(repo):
     base, _, _ = repo.release_request()
@@ -674,7 +706,7 @@ def main_flows_back(repo):
     if repo.git("rev-parse", "--verify", "--quiet", head + "^{commit}") is None or repo.shallow:
         raise NotChecked("the history is not complete here; fetch all of it")
     if repo.git("merge-base", "--is-ancestor", base, head) is None:
-        yield repo.request.source, "does not contain everything in main. Merge main into it first"
+        yield repo.request.source, f"does not contain everything in {repo.release}. Merge {repo.release} into it first"
 
 
 # System files, containers and "~" are often what a skill is about, so a person has to judge them.
@@ -846,17 +878,17 @@ def power_is_major(repo):
                 yield f"{folder}/SKILL.md", f"the effect rises from {before} to {after}, but {old} to {new} is not a major step"
 
 
-@check("DEF-009.R4", "changes since main, in a change request into main")
+@check("DEF-009.R4", "changes since the release branch, in a change request into it")
 def changes_raise_versions(repo):
     for plugin, version, old_skills, new_skills, same in repo.updates:
         if order(plugin.version) <= order(version):
-            yield plugin.file, f"{plugin.name} has changed since main, but its version went from {version} to {plugin.version}"
+            yield plugin.file, f"{plugin.name} has changed since {repo.release}, but its version went from {version} to {plugin.version}"
         for name in sorted((old_skills.keys() & new_skills.keys()) - same):
             old, (folder, new, _) = old_skills[name][1], new_skills[name]
             if not SEMVER.fullmatch(new):
                 yield f"{folder}/SKILL.md", f"the version must have three numbers, such as 1.2.0; found: {new or 'none'}"
             elif SEMVER.fullmatch(old) and order(new) <= order(old):
-                yield f"{folder}/SKILL.md", f"has changed since main, but its version went from {old} to {new}"
+                yield f"{folder}/SKILL.md", f"has changed since {repo.release}, but its version went from {old} to {new}"
 
 
 @check("DEF-009.R5", "the steps of the versions, not whether each level is right")
@@ -1065,6 +1097,75 @@ def index_is_complete(repo):
     for page in pages:
         if page.resolve() not in linked:
             yield repo.show(index), f"does not link to {page.relative_to(folder).as_posix()}"
+
+
+CO_AUTHOR = re.compile(r"^co-authored-by:[^<\n]*<([^>\n]*)>", re.I | re.M)
+
+
+def address_patterns(repo):
+    """Return the patterns of allowed commit addresses in the record, in lower case, or None if they are not valid."""
+    commits = repo.record.get("commits")
+    patterns = commits.get("addresses") if isinstance(commits, dict) else None
+    if not isinstance(patterns, list) or not patterns or not all(isinstance(p, str) and p.strip() for p in patterns):
+        return None
+    return [p.strip().lower() for p in patterns]
+
+
+def masked(address):
+    """Show enough of an address to recognise it. The report may be public, and the address may be private."""
+    name, at, domain = address.partition("@")
+    return f"{name[:1]}…{at}{domain}" if at else "(no address)"
+
+
+def new_commits(repo):
+    """Return (short id, author, committer, message) for each commit of a change request."""
+    if not repo.request:
+        raise NotChecked("needs a change request (--from and --into)")
+    base, head = repo.branch(repo.request.target), repo.request.head
+    if not base or repo.shallow or repo.git("rev-parse", "--verify", "--quiet", head + "^{commit}") is None:
+        raise NotChecked("the history is not complete here; fetch all of it")
+    listed = repo.git("log", "-z", "--format=%h%x1f%ae%x1f%ce%x1f%B", f"{base}..{head}")
+    if listed is None:
+        raise NotChecked("could not read the commits of the change request")
+    return [(entry.split("\x1f", 3) + ["", "", ""])[:4] for entry in filter(None, listed.split("\0"))]
+
+
+@check("DEF-016.R1", "the form of the first line, not whether the type and the wording fit")
+def conventional_subjects(repo):
+    for commit, _, _, message in new_commits(repo):
+        subject = message.strip().split("\n")[0].strip()
+        if WRITTEN_BY_GIT.match(subject):
+            continue
+        if not SUBJECT.fullmatch(subject):
+            yield commit.strip(), (
+                f'the first line "{subject[:60]}" needs the form type(scope): description, such as '
+                f'"fix: correct a link". Types: {", ".join(TYPES)}'
+            )
+        elif len(subject) > 72:
+            yield commit.strip(), f"the first line has {len(subject)} characters. Keep it at 72 or fewer"
+        elif subject.endswith("."):
+            yield commit.strip(), "the first line ends with a full stop. Leave it out"
+
+
+@check("DEF-016.R6", "the commits of a change request, not older history")
+def known_addresses(repo):
+    patterns = address_patterns(repo)
+    if patterns is None:
+        yield RECORD, 'add a table [commits] with a list named addresses, such as ["*@users.noreply.github.com"]'
+        return
+    found = {}  # (role, address): the commits where it appears
+    for commit, author, committer, message in new_commits(repo):
+        roles = [("author", author), ("committer", committer)] + [("co-author", a) for a in CO_AUTHOR.findall(message)]
+        for role, address in roles:
+            address = address.strip().lower()
+            if not any(fnmatch.fnmatchcase(address, pattern) for pattern in patterns):
+                found.setdefault((role, address), []).append(commit.strip())
+    for (role, address), commits in found.items():
+        also = f" It is also in {len(commits) - 1} later commit(s)." if len(commits) > 1 else ""
+        yield commits[0], (
+            f"the {role} address {masked(address)} is not allowed by [commits] in {RECORD}.{also} "
+            "Use an address meant to be published, or add a pattern"
+        )
 
 
 # ---------------------------------------------------------------- running and reporting
